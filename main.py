@@ -3532,10 +3532,13 @@ def _health_unlink_nfo_thumb_sidecars(video_path: Path) -> None:
                 pass
 
 
-def _duplicate_delete_one_library_video(dest: str) -> int:
+def _duplicate_delete_one_library_video(dest: str, *, permanent: bool = False) -> int:
     """Permanently delete the duplicate video and its unshared sidecars."""
     from app.core.video_recovery import archive
     result = archive(dest)
+    if permanent:
+        from app.core.queue_recovery import store
+        result = store().purge(result['recovery_id'])
     return int(result.get("freed_bytes") or 0)
 
 
@@ -33691,7 +33694,7 @@ async def api_favourites_match(payload: dict = Body(...)):
 
 
 @app.get("/api/favourites/image-search")
-async def api_favourites_image_search(row_id: int):
+def api_favourites_image_search(row_id: int):
     """Return image URLs from linked DB profiles (all posters/images on each).
 
     Studios also include any image files already in the source folder
@@ -33766,7 +33769,8 @@ def api_performers_poster_roles(row_id: int, part: str = "all"):
     if part not in ("all", "saved", "candidates"):
         return JSONResponse({"error": "Invalid poster section"}, status_code=400)
     if part == "candidates":
-        return {"candidates": _favourites_matched_link_image_items(row) or []}
+        from app.core.linked_images import candidates
+        return candidates(row, _favourites_matched_link_image_items)
     md = _metadata_dir_for("performer", row_id)
     def _role_url(role: str) -> str | None:
         # Hand off to `_perf_poster_resolve` so we find both `.webp`
@@ -37782,7 +37786,7 @@ def _health_dup_file_payload(r: dict) -> dict:
 _QUEUE_PHASH_NEW_COMPARE_ID = 9_999_999_999
 
 
-def _queue_source_video_dup_compare_payload(video: Path) -> dict:
+def _queue_source_video_dup_compare_payload(video: Path, filename: str | None = None) -> dict:
     """Shape compatible with _duplicate_recommend / _health_dup_file_payload (incoming queue file)."""
     dst = str(video.resolve())
     sz = 0
@@ -37790,8 +37794,16 @@ def _queue_source_video_dup_compare_payload(video: Path) -> dict:
         sz = int(video.stat().st_size)
     except OSError:
         pass
-    _c, w, h = probe_video_stream_meta(video)
+    if filename is not None:
+        media = _cached_queue_media(video, filename, stream=True)
+        w, h = media.get('media_width'), media.get('media_height')
+        duration = media.get('media_duration')
+    else:
+        _c, w, h = probe_video_stream_meta(video)
+        duration = get_video_duration(video)
     return {
+        "media_duration": duration,
+        "phash": media.get('phash') if filename is not None else None,
         "id": _QUEUE_PHASH_NEW_COMPARE_ID,
         "destination": dst,
         "on_disk": True,
@@ -37806,13 +37818,14 @@ def _queue_source_video_dup_compare_payload(video: Path) -> dict:
 def _queue_discard_source_after_library_phash(
     video: Path, filename: str, phash: str, err: str, *, movie: bool = False
 ) -> dict:
-    """Retain the inferior queue copy in recovery before marking it removed."""
+    """Permanently remove the verified inferior queue copy and its sidecars."""
     try:
-        from app.core.queue_recovery import archive_pipeline
-        archive_pipeline(video, filename, movie=movie)
+        from app.core.queue_recovery import archive_pipeline, store
+        operation = archive_pipeline(video, filename, movie=movie)
+        store().purge(operation['recovery_id'])
     except (OSError, ValueError) as e:
-        emit(f"  Recover queue duplicate: {e}")
-        message = f"Could not retain duplicate: {e}"
+        emit(f"  Delete queue duplicate: {e}")
+        message = f"Could not permanently delete duplicate: {e}"
         if movie:
             db.update_movie(filename, status="error", error=message)
         else:
@@ -37825,13 +37838,135 @@ def _queue_discard_source_after_library_phash(
     return {"status": "removed", "error": err}
 
 
+def _library_duplicate_comparable(left: dict, right: dict) -> bool:
+    """A shared frame hash must not cause a clip to replace a full scene."""
+    try:
+        durations = [float(item.get('media_duration') or 0) for item in (left, right)]
+        if min(durations) <= 0 or abs(durations[0] - durations[1]) > max(2, max(durations) * .01):
+            return False
+        return all(int(item.get('media_width') or 0) > 0
+                   and int(item.get('media_height') or 0) > 0
+                   and int(item.get('size_bytes') or 0) > 0 for item in (left, right))
+    except (TypeError, ValueError):
+        return False
+
+
+def _queue_library_duplicate_scope(video: Path, *, movie: bool = False) -> Path | None:
+    """A pre-sort hint must identify one available local library entry."""
+    if movie:
+        return None
+    settings = db.get_settings()
+    vice = _resolve_import_vice_dir(video)
+    if vice:
+        folder = _library_vice_folder_path({'name': vice})
+        return folder.resolve() if folder and folder.is_dir() else None
+    # Same priority as normal scene filing: series before performer.
+    for kind in ("studio", "performer"):
+        resolved = _presort_library_performer(video, settings, kind=kind)
+        if isinstance(resolved, dict):
+            return None
+        if resolved:
+            return resolved[0].resolve()
+    return None
+
+
+def _upgrade_library_duplicate(video: Path, filename: str, phash: str, old: Path, signature,
+                               *, source_signature=None) -> dict | None:
+    """Publish and index the better copy before permanently deleting the incumbent.
+
+    Use a free filename so an interrupted copy cannot destroy the old video or
+    its metadata. Exact sidecars are retained, including IDs in the NFO.
+    """
+    import shutil
+    from app.core.queue_changes import begin_effects, annotate_current
+    require_complete_queue_video(video, db.get_settings())
+    if (db.media_file_signature(old) != signature
+            or (source_signature is not None and db.media_file_signature(video) != source_signature)):
+        return None
+    destination = _next_free_dest_slot(old.with_suffix(video.suffix))
+    # Sidecars must also be unused, including when container extensions differ.
+    suffixes = ('.nfo', '.srt', '.vtt', '.ass', '.jpg', '.jpeg', '.png', '.webp',
+                '-thumb.jpg', '-thumb.png', '-poster.jpg', '-poster.webp')
+    while any(destination.with_name(destination.stem + suffix).exists() for suffix in suffixes):
+        destination = destination.with_name(destination.stem + ' (upgrade)' + destination.suffix)
+        destination = _next_free_dest_slot(destination)
+    with db.get_conn() as conn:
+        record = conn.execute("SELECT * FROM processed_files WHERE destination=? AND status='filed' ORDER BY id DESC LIMIT 1", (str(old),)).fetchone()
+    metadata = {key: record[key] for key in ('match_source', 'match_title', 'match_studio',
+                'match_date', 'performers', 'match_external_id')} if record else {}
+    if not record:
+        import xml.etree.ElementTree as ET
+        metadata = dict.fromkeys(('match_source', 'match_title', 'match_studio',
+                                 'match_date', 'performers', 'match_external_id'), '')
+        metadata['match_source'] = 'Library'
+        metadata['match_title'] = old.stem
+        if old.with_suffix('.nfo').is_file():
+            nfo = ET.parse(old.with_suffix('.nfo')).getroot()
+            metadata.update(match_title=nfo.findtext('title') or old.stem,
+                            match_studio=nfo.findtext('studio') or '',
+                            match_date=nfo.findtext('premiered') or nfo.findtext('aired') or '',
+                            performers=', '.join(actor.findtext('name') for actor in nfo.findall('actor')
+                                                 if actor.findtext('name')))
+    begin_effects()
+    annotate_current(operation='library_duplicate_upgrade', destination=str(destination),
+                     duplicate_destination=str(old))
+    copied = []
+    try:
+        for suffix in suffixes:
+            source = old.with_name(old.stem + suffix)
+            if source.is_symlink():
+                raise ValueError('Library sidecar is a symlink; automatic upgrade cancelled')
+            if source.is_file():
+                target = destination.with_name(destination.stem + suffix)
+                # Exclusive creation never overwrites a concurrently-created sidecar.
+                with target.open('xb') as output:
+                    copied.append(target)
+                    with source.open('rb') as input_file:
+                        shutil.copyfileobj(input_file, output)
+        if (db.media_file_signature(old) != signature
+                or (source_signature is not None and db.media_file_signature(video) != source_signature)):
+            raise ValueError('Video changed during duplicate comparison')
+        require_complete_queue_video(video, db.get_settings())
+        safe_move(video, destination, replace_existing=False)
+    except Exception:
+        for path in copied:
+            path.unlink(missing_ok=True)
+        raise
+    # If indexing fails, retain BOTH copies and surface the published path.
+    try:
+        db.update_file(filename, status='filed', phash=phash,
+                       destination=str(destination), **metadata)
+        _health_register_filed_scene(filename, str(destination))
+        indexed = db.library_file_get_by_destination(str(destination))
+        if not indexed or indexed.get('is_removed'):
+            raise ValueError('Replacement library indexing is incomplete')
+    except Exception as exc:
+        db.update_file(filename, status='error', destination=str(destination),
+                       error=f'Upgrade retained at {destination}; old copy preserved: {exc}')
+        raise
+    result = {'status': 'filed', 'destination': str(destination), 'upgraded': True}
+    _cleanup_superseded_library_copies(result, phash)
+    return result
+
+
 def _queue_resolve_phash_vs_indexed_library(
     video: Path, filename: str, phash: str, *, movie: bool = False
 ) -> dict | None:
-    """Discard an inferior queue copy only when a verified library copy survives."""
+    """Resolve exact duplicates only within the resolved pre-sort destination."""
     if not phash:
         return None
+    scope = _queue_library_duplicate_scope(video, movie=movie)
+    if scope is None:
+        return None
     lib_rows = db.library_files_active_matching_phash(phash)
+    if not lib_rows:
+        return None
+    source_signature = db.media_file_signature(video)
+    if not source_signature:
+        return None
+    new_payload = _queue_source_video_dup_compare_payload(video, filename)
+    if new_payload.get('phash') != phash:
+        return None
     verified = []
     signatures = {}
     for row in lib_rows:
@@ -37839,6 +37974,8 @@ def _queue_resolve_phash_vs_indexed_library(
         if not raw:
             continue
         candidate = Path(raw).resolve()
+        if scope not in candidate.parents:
+            continue
         try:
             if candidate == video.resolve() or not candidate.is_file():
                 continue
@@ -37849,17 +37986,19 @@ def _queue_resolve_phash_vs_indexed_library(
                 continue
             payload = _health_dup_file_payload(dict(row))
             payload["destination"] = str(candidate)
+            payload["media_duration"] = get_video_duration(candidate)
+            if not _library_duplicate_comparable(payload, new_payload):
+                continue
             verified.append(payload)
             signatures[str(candidate)] = signature
         except OSError:
             continue
-    if not verified:
+    if not verified or db.media_file_signature(video) != source_signature:
         return None
-    new_payload = _queue_source_video_dup_compare_payload(video)
     rec = _duplicate_recommend(verified + [new_payload])
     keeper = rec.get("keeper") or {}
     if rec.get("confidence") == "low":
-        keeper = _duplicate_recommend(verified).get("keeper") or {}
+        return None  # An uncertain quality ranking is not permission to delete.
     kdest = (keeper.get("destination") or "").strip()
     if kdest in signatures:
         candidate = Path(kdest)
@@ -37872,8 +38011,12 @@ def _queue_resolve_phash_vs_indexed_library(
         return _queue_discard_source_after_library_phash(
             video, filename, phash, "Verified library copy kept (phash)", movie=movie,
         )
-    emit("  Library phash match: queue file is better — keeping library copies until filing succeeds")
-    return None
+    incumbent = (_duplicate_recommend(verified).get("keeper") or {}).get("destination")
+    if not incumbent:
+        return None
+    emit("  Library phash match: filing better queue copy using library metadata")
+    return _upgrade_library_duplicate(video, filename, phash, Path(incumbent), signatures[incumbent],
+                                      source_signature=source_signature)
 
 
 def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
@@ -37892,12 +38035,19 @@ def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
             return
         if db.media_file_signature(replacement) != replacement_signature:
             return
+        owners = [Path(row['path']).resolve() for row in db.favourite_list()
+                  if row.get('path') and Path(row['path']).resolve() in replacement.parents]
+        owners.extend(folder.resolve() for vice in _load_vices()
+                      if (folder := _library_vice_folder_path(vice)) and folder.resolve() in replacement.parents)
+        if not owners:
+            return
+        scope = max(owners, key=lambda path: len(path.parts))
         new_payload = _queue_source_video_dup_compare_payload(replacement)
         rows = db.library_files_active_matching_phash(phash)
         seen = set()
         for row in rows:
             old = Path(row.get("destination") or "").resolve()
-            if old == replacement or old in seen or not old.is_file():
+            if scope not in old.parents or old == replacement or old in seen or not old.is_file():
                 continue
             seen.add(old)
             old_signature = db.media_file_signature(old)
@@ -37905,7 +38055,11 @@ def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
                 continue
             if db.media_file_signature(old) != old_signature:
                 continue
-            recommendation = _duplicate_recommend([_health_dup_file_payload(dict(row)), new_payload])
+            old_payload = _health_dup_file_payload(dict(row))
+            old_payload['media_duration'] = get_video_duration(old)
+            if not _library_duplicate_comparable(old_payload, new_payload):
+                continue
+            recommendation = _duplicate_recommend([old_payload, new_payload])
             if recommendation.get("confidence") == "low":
                 continue
             if (recommendation.get("keeper") or {}).get("destination") != str(replacement):
@@ -37914,7 +38068,7 @@ def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
                 return
             if not old.is_file() or db.media_file_signature(old) != old_signature:
                 continue
-            _duplicate_delete_one_library_video(str(old))
+            _duplicate_delete_one_library_video(str(old), permanent=True)
     except Exception as exc:
         emit(f"  Replacement filed; duplicate cleanup deferred: {exc}")
 
@@ -51157,7 +51311,7 @@ async def api_cache_clear():
 
 
 @app.get("/api/metadata/dirs")
-async def metadata_dirs(kind: str = ""):
+def metadata_dirs(kind: str = ""):
     """Return configured library directories for the destination picker.
 
     ``kind=performer`` — ranked performer library roots only (add-performer flows).
@@ -51165,7 +51319,6 @@ async def metadata_dirs(kind: str = ""):
     ``kind=movie`` — features + JAV roots.
     Omit ``kind`` for the legacy union of every root (avoid for new UI).
     """
-    s = db.get_settings()
     k = (kind or "").strip().lower()
 
     if k == "performer":
@@ -51176,6 +51329,7 @@ async def metadata_dirs(kind: str = ""):
             ]
         }
 
+    s = db.get_settings()
     if k == "studio":
         series = (s.get("series_dir") or "").strip()
         return {

@@ -99,12 +99,13 @@ class CollisionSafetyTests(unittest.TestCase):
                 if case=='changed_during_hash':signatures.side_effect=['before','after']
                 if case=='changed_before_delete':signatures.side_effect=['stable','stable','changed']
                 env={'Path':Path,'emit':Mock(),
-                     'db':SimpleNamespace(library_files_active_matching_phash=lambda ph:[{'destination':str(keeper)}],media_file_signature=signatures),
+                     'db':SimpleNamespace(library_files_active_matching_phash=lambda ph:[{'destination':str(keeper)}],media_file_signature=lambda p:'incoming' if p==incoming else signatures(p)),
                      '_phash_for_library_destination':lambda p:'different' if case=='changed_content' else 'hash',
                      '_health_dup_file_payload':lambda row:row,
-                     '_queue_source_video_dup_compare_payload':lambda p:{'destination':str(p)},
+                     '_queue_source_video_dup_compare_payload':lambda p,*a:{'destination':str(p),'phash':'hash'},
                      '_duplicate_recommend':lambda rows:{'confidence':'high','keeper':rows[0]},
                      '_queue_discard_source_after_library_phash':discard}
+                env.update(_queue_library_duplicate_scope=lambda *a,**k:root, _library_duplicate_comparable=lambda *a:True, get_video_duration=lambda p:100)
                 fn=load('main.py','_queue_resolve_phash_vs_indexed_library',env)
                 result=fn(incoming,'incoming.mp4','hash')
                 self.assertEqual(discard.call_count,1 if case=='valid' else 0)
@@ -115,7 +116,7 @@ class CollisionSafetyTests(unittest.TestCase):
         delete=load('main.py','_duplicate_delete_one_library_video',{})
         with patch('app.core.video_recovery.archive',side_effect=PermissionError('denied')):
             with self.assertRaises(PermissionError):delete('/library/video.mp4')
-        with patch('app.core.video_recovery.archive') as archive:
+        with patch('app.core.video_recovery.archive', return_value={}) as archive:
             self.assertEqual(delete('/library/video.mp4'),0)
             archive.assert_called_once_with('/library/video.mp4')
 
@@ -135,8 +136,11 @@ class CollisionSafetyTests(unittest.TestCase):
                     if case=='replacement_missing':new.unlink()
                     return {'confidence':'high','keeper':rows[-1]}
                 env={'Path':Path,'emit':Mock(),'db':SimpleNamespace(media_file_signature=signature,library_files_active_matching_phash=lambda h:[{'destination':str(old)}]),
-                    '_phash_for_library_destination':fingerprint,'_queue_source_video_dup_compare_payload':lambda p:{'destination':str(p)},
+                    '_phash_for_library_destination':fingerprint,'_queue_source_video_dup_compare_payload':lambda p,*a:{'destination':str(p),'phash':'hash'},
                     '_health_dup_file_payload':lambda r:r,'_duplicate_recommend':recommend,'_duplicate_delete_one_library_video':delete}
+                env.update(_library_duplicate_comparable=lambda *a:True, get_video_duration=lambda p:100)
+                env['db'].favourite_list=lambda:[{'path':tmp}]
+                env['_load_vices']=lambda:[]
                 cleanup=load('main.py','_cleanup_superseded_library_copies',env)
                 cleanup({'status':'filed','destination':str(new)},'hash')
                 self.assertEqual(delete.call_count,1 if case=='valid' else 0)

@@ -15,14 +15,17 @@ class DuplicateSafetyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             old=Path(tmp)/'old.mp4';new=Path(tmp)/'new.mp4';old.touch();new.touch()
             delete=Mock();env={'Path':Path,'emit':Mock(),'db':SimpleNamespace(media_file_signature=lambda p:'stable',library_files_active_matching_phash=lambda ph:[{'destination':str(old)}]),
-                '_phash_for_library_destination':lambda p:'hash','_queue_source_video_dup_compare_payload':lambda p:{'destination':str(p)},'_health_dup_file_payload':lambda row:row,
+                '_phash_for_library_destination':lambda p:'hash','_queue_source_video_dup_compare_payload':lambda p,*a:{'destination':str(p),'phash':'hash'},'_health_dup_file_payload':lambda row:row,
                 '_duplicate_recommend':lambda rows:{'confidence':'high','keeper':rows[-1]},'_duplicate_delete_one_library_video':delete}
+            env.update(_queue_library_duplicate_scope=lambda *a,**k:Path(tmp), _upgrade_library_duplicate=lambda *a,**k:None, _library_duplicate_comparable=lambda *a:True, get_video_duration=lambda p:100)
+            env['db'].favourite_list=lambda:[{'path':tmp}]
+            env['_load_vices']=lambda:[]
             early=load('main.py','_queue_resolve_phash_vs_indexed_library',env)
             self.assertIsNone(early(new,'new.mp4','hash'));delete.assert_not_called()
             cleanup=load('main.py','_cleanup_superseded_library_copies',env)
             for result in ({'status':'no_dir'},{'status':'error'},{'status':'filed','destination':str(new),'deduped':True},{'status':'filed','destination':str(new)+'missing'}):cleanup(result,'hash')
             delete.assert_not_called()
-            cleanup({'status':'filed','destination':str(new)},'hash');delete.assert_called_once_with(str(old))
+            cleanup({'status':'filed','destination':str(new)},'hash');delete.assert_called_once_with(str(old), permanent=True)
             self.assertTrue(old.exists()) # all deletions mocked
 
     def test_rename_clears_derived_metadata(self):

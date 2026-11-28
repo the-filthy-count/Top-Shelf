@@ -28,10 +28,10 @@
 
   /** Per-popup script lists. link-modals.js is shared by both. */
   var SCRIPTS = {
-    'performer-popup': '/static/performer-popup.js?v=20261126-local-stash',
+    'performer-popup': '/static/performer-popup.js?v=20261128-directories',
     'studio-popup':    '/static/studio-popup.js?v=20261126-local-stash',
     'link-modals':     '/static/link-modals.js?v=20261122-coomer-search',
-    'poster-roles':    '/static/poster-role-picker.js?v=20261128-poster-loading',
+    'poster-roles':    '/static/poster-role-picker.js?v=20261128-linked-images',
   };
 
   /** Cache promises by URL so a second caller awaits the first load's

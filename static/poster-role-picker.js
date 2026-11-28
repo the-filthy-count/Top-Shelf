@@ -299,7 +299,12 @@
       _posterRoleItems = [...localItems, ...remoteItems];
       _renderPosterRoleCandidates();
     };
+    const loadingParts = new Set();
+    let candidatesTimer;
     const loadPart = async (part) => {
+      if (loadingParts.has(part) || controller.signal.aborted) return;
+      if (part === 'candidates') clearTimeout(candidatesTimer);
+      loadingParts.add(part);
       try {
         const r = await fetch('/api/performers/poster-roles?row_id=' + encodeURIComponent(rowId) + '&part=' + part,
           {credentials: 'same-origin', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(45000)])});
@@ -314,6 +319,28 @@
           localItems = d.candidates || [];
         } else remoteItems = d.candidates || [];
         if (part === 'candidates' || localItems.length) paintCandidates();
+        if (part === 'candidates') {
+          document.querySelectorAll('[data-poster-pending]').forEach(el => el.remove());
+          if (d.pending?.length || d.unavailable?.length) {
+            const status = document.createElement('div');
+            status.dataset.posterPending = '1';
+            status.className = 'empty-tile';
+            if (d.pending?.length) {
+              const loader = document.createElement('span');
+              loader.className = 'loader loader--message';
+              loader.setAttribute('role', 'status');
+              loader.setAttribute('aria-label', 'Loading remaining image sources');
+              status.appendChild(loader);
+            } else status.textContent = 'Some image sources are unavailable. ';
+            const retry = document.createElement('button');
+            retry.type = 'button'; retry.className = 'btn-secondary'; retry.textContent = 'Retry';
+            retry.onclick = () => loadPart('candidates');
+            status.appendChild(retry); candBox.parentElement.appendChild(status);
+            if (d.pending?.length) candidatesTimer = setTimeout(() => {
+              if (_posterLoadController === controller && !controller.signal.aborted) loadPart('candidates');
+            }, 3000);
+          }
+        }
       } catch (error) {
         if (_posterLoadController !== controller || controller.signal.aborted) return;
         const message = error.name === 'TimeoutError' ? 'Image request timed out.' : error.message;
@@ -329,9 +356,9 @@
         candBox.parentElement.appendChild(alert);
         alert.dataset.posterLoadError = '1';
         if (part === 'candidates') paintCandidates();
-      }
+      } finally { loadingParts.delete(part); }
     };
-    document.querySelectorAll('[data-poster-load-error]').forEach(el => el.remove());
+    document.querySelectorAll('[data-poster-load-error], [data-poster-pending]').forEach(el => el.remove());
     await Promise.all([loadPart('saved'), loadPart('candidates')]);
   }
 

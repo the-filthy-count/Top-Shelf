@@ -13258,3 +13258,27 @@ ts-custom-link {display:inline-flex;align-items:center;}
 @media (prefers-reduced-motion: reduce) {
   .loader--message { animation: none; background-size: 10px 5px, 10px 20px, 10px 35px, 10px 50px, 10px 20px, 10px 5px; }
 }
+
+/* Keep icon masks within their actual flex boxes at every sidebar width. */
+.ts-sidebar__item .ts-nav-icon {
+  -webkit-mask-size: contain !important;
+  mask-size: contain !important;
+  aspect-ratio: 1;
+  flex-shrink: 0;
+}
+.performer-popup-header .performer-popup-toolbar {
+  min-width: 44px;
+  padding: 2px;
+  box-sizing: content-box;
+}
+.performer-popup-header .performer-popup-tool {
+  box-sizing: border-box;
+  flex: 0 0 44px;
+  width: 44px !important;
+  height: 44px !important;
+  min-height: 44px;
+}
+.performer-popup-close:focus-visible,
+.pp-add-close:focus-visible {
+  outline-offset: -3px;
+}

@@ -465,6 +465,25 @@
   // when the user clicks the "+" button on an unmatched performer.
   // Mirrors /discover's create flow (POST /api/metadata/create) without
   // navigating away.
+  let ppDirsCache = null;
+  let ppDirsRequest = null;
+  let ppAddLoad = 0;
+  function ppLibraryDirs() {
+    if (ppDirsCache && Date.now() - ppDirsCache.time < 30000) return Promise.resolve(ppDirsCache.data);
+    if (!ppDirsRequest) {
+      ppDirsRequest = fetch('/api/metadata/dirs?kind=performer', {
+        credentials: 'same-origin', signal: AbortSignal.timeout(15000),
+      }).then(r => {
+        if (!r.ok) throw new Error('Could not load directories');
+        return r.json();
+      }).then(data => {
+        ppDirsCache = {data, time: Date.now()};
+        return data;
+      }).finally(() => { ppDirsRequest = null; });
+    }
+    return ppDirsRequest;
+  }
+
   function ensureAddModal() {
     const existing = document.getElementById('ppAddToLibraryModal');
     if (existing && !existing.querySelector('#ppAddFolderName')) {
@@ -577,22 +596,23 @@
     submitBtn.disabled = false;
     submitBtn.innerHTML = '<i class="fa-solid fa-plus"></i> Add';
     div.classList.add('open');
-    // Load directory list (cached after first call by browser).
+    const load = ++ppAddLoad;
     try {
-      const r = await window.tsModalFetch('ppAddToLibraryModal', '/api/metadata/dirs?kind=performer', { credentials: 'same-origin' });
-      const d = await r.json();
+      const d = await ppLibraryDirs();
+      if (load !== ppAddLoad || !div.classList.contains('open')) return;
       const sel = div.querySelector('#ppAddDest');
       const raw = (d.dirs || []).slice();
       const opts = ['<option value="">Choose directory…</option>']
         .concat(raw.map(dir => `<option value="${ESC(dir.path)}">${ESC(dir.label)}</option>`))
         .concat(['<option value="__custom__">Custom path…</option>']);
       sel.innerHTML = opts.join('');
-    } catch (e) { if (e?.name === 'AbortError') return;
+    } catch (e) { if (load !== ppAddLoad || e?.name === 'AbortError') return;
       div.querySelector('#ppAddDest').innerHTML = '<option value="">(failed to load)</option>';
     }
   }
 
   function closeAddToLibraryModal() {
+    ++ppAddLoad;
     window.tsCancelModalLoads?.('ppAddToLibraryModal');
     const div = document.getElementById('ppAddToLibraryModal');
     if (div) div.classList.remove('open');
@@ -719,6 +739,7 @@
   }
 
   async function openPerformerPopup(opts) {
+    ppLibraryDirs().catch(() => {});
     if (_popupLoadController) _popupLoadController.abort();
     const previousSearch = document.querySelector('#performerPopupModal .ts-prowlarr-embed');
     if (previousSearch && window.unmountEmbeddedProwlarrSearch) window.unmountEmbeddedProwlarrSearch(previousSearch);
