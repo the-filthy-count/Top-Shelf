@@ -1104,6 +1104,18 @@
     return name;
   }
 
+  function _addQueueFolderMetrics(info, file) {
+    for (const field of ['size_mb', 'media_duration']) {
+      const value = Number(file[field]);
+      if (Number.isFinite(value) && value > 0) info[field] = (info[field] || 0) + value;
+    }
+  }
+  function _cmpQueueFolders(a, b) {
+    const sortable = info => ({...info, display_name: info.name,
+      prev_status: Object.keys(info.statuses || {}).sort().join(',')});
+    return _cmpQueueFiles(sortable(a), sortable(b));
+  }
+
   //: Parent posix path (or '') for a queue rel-path key. `Jane Smith/scene.mp4`
   //: → `Jane Smith`; `scene.mp4` → ''; `A/B/c.mp4` → `A/B`.
   // File artwork represents the performer folder, not the full scene cast.
@@ -1261,6 +1273,7 @@
               folderMap.set(path, info);
             }
             info.count += 1;
+            _addQueueFolderMetrics(info, f);
             const st = f.prev_status || 'pending';
             info.statuses[st] = (info.statuses[st] || 0) + 1;
             return;
@@ -1283,6 +1296,7 @@
         folderMap.set(path, info);
       }
       info.count += 1;
+      _addQueueFolderMetrics(info, f);
       const st = f.prev_status || 'pending';
       info.statuses[st] = (info.statuses[st] || 0) + 1;
     });
@@ -1299,10 +1313,10 @@
         folderMap.set(path, { name: path, path, count: 0, statuses: {} });
       }
     }
-    // Folders first (alphabetical), files second (already sorted by
-    // display name in _cmpQueueFiles / _applySceneQueuePayload).
+    // Keep folders first, but apply the selected sort to their total size
+    // or duration too; files retain the same selected ordering.
     const folderEntries = [...folderMap.values()]
-      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }))
+      .sort(_cmpQueueFolders)
       .map(info => ({ kind: 'folder', info }));
     _queueFilteredIndexes = folderEntries.concat(fileEntries);
     // Folder we were browsing has been emptied out entirely (all files

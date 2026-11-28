@@ -2483,7 +2483,8 @@ def _stashbox_post(endpoint: str, api_key: str, query: str, variables: dict, *, 
         from app.integrations.fingerprint_cooldown import send
         resp = send(endpoint, send_request)
     else:
-        resp = send_request()
+        from app.integrations.fingerprint_cooldown import send_once
+        resp = send_once(endpoint, send_request)
     # GraphQL servers frequently return 4xx with a JSON body that still
     # carries meaningful errors (e.g. 422 on mutations with missing
     # non-null fields). Try to parse the body before falling back to

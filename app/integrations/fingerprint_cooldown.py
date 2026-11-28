@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 _lock = threading.Lock()
 _until = {}
+_blocked_until = {}
 _logger = logging.getLogger(__name__)
 
 
@@ -19,6 +20,38 @@ class RateLimited(RuntimeError):
     def __init__(self, message, retry_after=300):
         super().__init__(message)
         self.retry_after = max(1, float(retry_after))
+
+class ProviderBlocked(RateLimited):
+    pass
+
+
+def _check_blocked(endpoint):
+    with _lock:
+        delay = _blocked_until.get(_key(endpoint), 0) - time.monotonic()
+    if delay > 0:
+        _record_wait(endpoint)
+        raise ProviderBlocked('Provider blocked by Cloudflare; cooling down', delay)
+
+
+def _is_cloudflare_block(response):
+    if response.status_code not in (403, 503):
+        return False
+    if response.headers.get('cf-mitigated', '').lower() == 'challenge':
+        return True
+    body = (response.text or '')[:10000].lower()
+    return 'cloudflare' in body and ('<html' in body or '<!doctype html' in body)
+
+
+def _block(endpoint, retry_after):
+    # Thirty minutes is our backoff policy, not a claimed ban expiry.
+    try:
+        rate_limited(endpoint, retry_after or '1800')
+    except RateLimited as exc:
+        with _lock:
+            _blocked_until[_key(endpoint)] = _until[_key(endpoint)]
+        _record_wait(endpoint)
+        raise ProviderBlocked('Provider blocked by Cloudflare; cooling down', exc.retry_after) from None
+
 
 _defer = ContextVar('defer_provider_wait', default=False)
 _waits = ContextVar('provider_waits_for_job', default=None)
@@ -56,9 +89,21 @@ def active_waits():
                 for host, until in _until.items() if until > now]
 
 
+def send_once(endpoint, request):
+    """UI/detail calls share security blocks without waiting on rate limits."""
+    _check_blocked(endpoint)
+    response = request()
+    if _is_cloudflare_block(response):
+        retry_after = response.headers.get('Retry-After')
+        response.close()
+        _block(endpoint, retry_after)
+    return response
+
+
 def send(endpoint, request):
     """Keep this lookup in place until the service accepts the request."""
     while True:
+        _check_blocked(endpoint)
         delay = remaining(endpoint)
         if delay > 0 and _defer.get():
             _record_wait(endpoint)
@@ -67,6 +112,10 @@ def send(endpoint, request):
             time.sleep(min(delay, 30))
             continue
         response = request()
+        if _is_cloudflare_block(response):
+            retry_after = response.headers.get('Retry-After')
+            response.close()
+            _block(endpoint, retry_after)
         if response.status_code != 429:
             return response
         retry_after = response.headers.get("Retry-After")
@@ -83,6 +132,7 @@ def send(endpoint, request):
 async def send_async(endpoint, request):
     """Cancellable wait that leaves the event loop free for the interface."""
     while True:
+        _check_blocked(endpoint)
         delay = remaining(endpoint)
         if delay > 0 and _defer.get():
             _record_wait(endpoint)
@@ -91,6 +141,10 @@ async def send_async(endpoint, request):
             await asyncio.sleep(min(delay, 30))
             continue
         response = await request()
+        if _is_cloudflare_block(response):
+            retry_after = response.headers.get('Retry-After')
+            await response.aclose()
+            _block(endpoint, retry_after)
         if response.status_code != 429:
             return response
         retry_after = response.headers.get("Retry-After")
