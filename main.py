@@ -20910,8 +20910,11 @@ def _home_downloaded_scenes_by_kind(limit: int = 80) -> dict[str, list[dict]]:
     result = {key: [] for key in ("all", "star", "studio", "vice", "favourite")}
     # Resolve ancestry in memory once, not by sorting the whole library for
     # every historical import. File presence is maintained by library scans.
-    folder_entries = {Path(r["path"]): r for r in db.favourite_list()
-                    if r.get("path") and r.get("kind") in ("performer", "studio", "vice")}
+    with db.get_conn() as conn:
+        folder_entries = {Path(r["path"]): dict(r) for r in conn.execute(
+            "SELECT id, kind, path, folder_name FROM favourite_entities "
+            "WHERE kind IN ('performer', 'studio', 'vice') AND path IS NOT NULL AND path != ''"
+        )}
     vice_root_raw = (db.get_settings().get("vices_dir") or "").strip()
     vice_root = Path(vice_root_raw) if vice_root_raw else None
     if vice_root:
@@ -20929,10 +20932,12 @@ def _home_downloaded_scenes_by_kind(limit: int = 80) -> dict[str, list[dict]]:
     # same sort/query up to twenty times when one category had no imports.
     with db.get_conn() as conn:
         recent = [dict(row) for row in conn.execute(
-            "SELECT * FROM processed_files WHERE status = 'filed' "
+            "SELECT id, destination, match_external_id, match_source, match_title, "
+            "match_studio, performers, match_date, processed_at "
+            "FROM processed_files WHERE status = 'filed' "
             "AND destination IS NOT NULL AND trim(destination) != '' "
-            "AND NOT EXISTS (SELECT 1 FROM library_files lf "
-            "WHERE lf.destination = processed_files.destination AND lf.is_removed = 1) "
+            "AND destination NOT IN (SELECT destination FROM library_files "
+            "WHERE is_removed = 1 AND destination IS NOT NULL) "
             "ORDER BY processed_at DESC, id DESC LIMIT 2000"
         ).fetchall()]
     for row in recent:

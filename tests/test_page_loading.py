@@ -28,7 +28,7 @@ class PageLoadingTests(unittest.TestCase):
         context = Mock()
         context.__enter__ = Mock(return_value=conn)
         context.__exit__ = Mock(return_value=False)
-        conn.execute.side_effect = lambda sql: Mock(fetchall=lambda: rows)
+        conn.execute.side_effect = lambda sql: [] if 'FROM favourite_entities' in sql else Mock(fetchall=lambda: rows)
         db = Mock()
         db.get_conn.return_value = context
         db.favourite_list.return_value = []
@@ -40,8 +40,11 @@ class PageLoadingTests(unittest.TestCase):
         self.assertEqual(len(result['star']), 2)
         self.assertEqual(len(result['studio']), 2)
         exists.assert_not_called()
-        conn.execute.assert_called_once()
-        self.assertIn('LIMIT 2000', conn.execute.call_args.args[0])
+        self.assertEqual(conn.execute.call_count, 2)
+        query = conn.execute.call_args.args[0]
+        self.assertIn('LIMIT 2000', query)
+        self.assertNotIn('SELECT *', query)
+        self.assertNotIn('NOT EXISTS', query)
 
     def test_derived_cache_restores_full_on_success_and_failure(self):
         conn = sqlite3.connect(':memory:')
@@ -89,6 +92,9 @@ class PageLoadingTests(unittest.TestCase):
                 (1, '/library/one.mp4', 'filed', '2026-10-01', ''),
                 (2, '/library/two.mp4', 'pending', '2026-10-02', ''),
                 (3, '/library/three.mp4', 'filed', '2026-10-03', '')])
+            conn.execute('CREATE TABLE favourite_entities(id INTEGER, kind TEXT, path TEXT, folder_name TEXT)')
+            for field in ('match_external_id', 'match_source', 'match_title', 'match_studio', 'match_date'):
+                conn.execute(f'ALTER TABLE processed_files ADD COLUMN {field} TEXT')
             conn.execute('INSERT INTO library_files VALUES (?, 1)', ('/library/three.mp4',))
             conn.commit()
             db = Mock()
