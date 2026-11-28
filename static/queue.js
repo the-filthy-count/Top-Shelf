@@ -1074,7 +1074,7 @@
     _renderQueueStatusChip();
   }
 
-  const queueSortOptions = ['name-asc','name-desc','size-desc','size-asc','duration-desc','duration-asc','status'];
+  const queueSortOptions = ['name-asc','name-desc','size-desc','size-asc','count-desc','count-asc','status'];
   let queueSort = 'name-asc';
   try { queueSort = localStorage.getItem('queueSort') || queueSort; } catch (_) {}
   if (!queueSortOptions.includes(queueSort)) queueSort = 'name-asc';
@@ -1094,8 +1094,12 @@
     const name = an.localeCompare(bn, undefined, { numeric: true, sensitivity: 'base' });
     if (queueSort === 'name-desc') return -name;
     if (queueSort === 'status') return String(a.prev_status || a.status || '').localeCompare(String(b.prev_status || b.status || '')) || name;
-    if (queueSort.startsWith('size-') || queueSort.startsWith('duration-')) {
-      const field = queueSort.startsWith('size-') ? 'size_mb' : 'media_duration';
+    if (queueSort.startsWith('count-')) {
+      const av = a.count ?? 1, bv = b.count ?? 1;
+      return (queueSort === 'count-desc' ? bv - av : av - bv) || name;
+    }
+    if (queueSort.startsWith('size-')) {
+      const field = 'size_mb';
       const av = Number(a[field]), bv = Number(b[field]);
       const ak = Number.isFinite(av) && av > 0, bk = Number.isFinite(bv) && bv > 0;
       if (ak !== bk) return ak ? -1 : 1;
@@ -1105,7 +1109,7 @@
   }
 
   function _addQueueFolderMetrics(info, file) {
-    for (const field of ['size_mb', 'media_duration']) {
+    for (const field of ['size_mb']) {
       const value = Number(file[field]);
       if (Number.isFinite(value) && value > 0) info[field] = (info[field] || 0) + value;
     }
@@ -1314,7 +1318,7 @@
       }
     }
     // Keep folders first, but apply the selected sort to their total size
-    // or duration too; files retain the same selected ordering.
+    // or file count too; files retain the same selected ordering.
     const folderEntries = [...folderMap.values()]
       .sort(_cmpQueueFolders)
       .map(info => ({ kind: 'folder', info }));
