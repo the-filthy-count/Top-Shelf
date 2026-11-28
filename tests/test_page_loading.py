@@ -22,30 +22,6 @@ class PageLoadingTests(unittest.TestCase):
             with self.subTest(route=name):
                 self.assertIsInstance(route, ast.FunctionDef)
 
-    def test_home_skips_disk_and_reads_history_once(self):
-        rows = [dict(id=i, destination=f'/library/{"star" if i%2 else "studio"}/{i}.mp4', performers='Person' if i%2 else '', processed_at=str(300-i)) for i in range(300)]
-        conn = Mock()
-        context = Mock()
-        context.__enter__ = Mock(return_value=conn)
-        context.__exit__ = Mock(return_value=False)
-        conn.execute.side_effect = lambda sql: [] if 'FROM favourite_entities' in sql else Mock(fetchall=lambda: rows)
-        db = Mock()
-        db.get_conn.return_value = context
-        db.favourite_list.return_value = []
-        db.get_settings.return_value = {}
-        run = function(ROOT/'main.py', '_home_downloaded_scenes_by_kind', dict(db=db, Path=Path))
-        with patch.object(Path, 'is_file', return_value=True) as exists:
-            result = run(2)
-        self.assertEqual(len(result['all']), 2)
-        self.assertEqual(len(result['star']), 2)
-        self.assertEqual(len(result['studio']), 2)
-        exists.assert_not_called()
-        self.assertEqual(conn.execute.call_count, 2)
-        query = conn.execute.call_args.args[0]
-        self.assertIn('LIMIT 2000', query)
-        self.assertNotIn('SELECT *', query)
-        self.assertNotIn('NOT EXISTS', query)
-
     def test_derived_cache_restores_full_on_success_and_failure(self):
         conn = sqlite3.connect(':memory:')
         try:

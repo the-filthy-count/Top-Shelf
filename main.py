@@ -20927,19 +20927,59 @@ def _home_downloaded_scenes_by_kind(limit: int = 80) -> dict[str, list[dict]]:
                 "id": vice.get("id"), "kind": "vice", "folder_name": name,
                 "image_url": f"/api/vice-logo?name={quote(name, safe='')}",
             }
-    seen = set()
-    # Read this bounded history window once. OFFSET batches repeated the
-    # same sort/query up to twenty times when one category had no imports.
-    with db.get_conn() as conn:
-        recent = [dict(row) for row in conn.execute(
-            "SELECT id, destination, match_external_id, match_source, match_title, "
-            "match_studio, performers, match_date, processed_at "
-            "FROM processed_files WHERE status = 'filed' "
+    limit = max(1, min(int(limit), 80))
+
+    def classify(destination, performers):
+        video = Path(destination)
+        if vice_root and video.is_relative_to(vice_root):
+            return 'vice'
+        for parent in video.parents:
+            if parent in folder_entries:
+                return {'performer': 'star', 'studio': 'studio', 'vice': 'vice'}[folder_entries[parent]['kind']]
+        return 'star' if performers else 'studio'
+
+    # Bound returned rows per filter, rather than loading a large arbitrary
+    # history window. SQL filters before LIMIT, so sparse categories are not
+    # hidden behind thousands of newer scenes belonging to another category.
+    fields = "id, destination, match_external_id, match_source, match_title, match_studio, performers, match_date, processed_at"
+    base = (" FROM processed_files WHERE status = 'filed' "
             "AND destination IS NOT NULL AND trim(destination) != '' "
             "AND destination NOT IN (SELECT destination FROM library_files "
-            "WHERE is_removed = 1 AND destination IS NOT NULL) "
-            "ORDER BY processed_at DESC, id DESC LIMIT 2000"
-        ).fetchall()]
+            "WHERE is_removed = 1 AND destination IS NOT NULL) ")
+    recent_by_destination = {}
+    with db.get_conn() as conn:
+        conn.create_function('home_scene_kind', 2, classify, deterministic=True)
+        try:
+            for bucket in ('all', 'star', 'studio', 'vice'):
+                if bucket == 'vice' and not vice_root and not any(r['kind'] == 'vice' for r in folder_entries.values()):
+                    continue
+                if bucket != 'all' and sum(classify(r['destination'], r.get('performers')) == bucket for r in recent_by_destination.values()) >= limit:
+                    continue
+                condition = '' if bucket == 'all' else 'AND home_scene_kind(destination, performers) = ? '
+                params = [] if bucket == 'all' else [bucket]
+                chosen = {}
+                cursor = None
+                while len(chosen) < limit:
+                    paging = '' if cursor is None else 'AND (processed_at, id) < (?, ?) '
+                    paging_params = [] if cursor is None else list(cursor)
+                    rows = conn.execute('SELECT ' + fields + base + condition + paging +
+                                        'ORDER BY processed_at DESC, id DESC LIMIT ?',
+                                        params + paging_params + [limit]).fetchall()
+                    if not rows:
+                        break
+                    for row in rows:
+                        chosen.setdefault(row['destination'], dict(row))
+                        if len(chosen) >= limit:
+                            break
+                    if len(rows) < limit:
+                        break
+                    cursor = (rows[-1]['processed_at'], rows[-1]['id'])
+                recent_by_destination.update(chosen)
+        finally:
+            conn.create_function('home_scene_kind', 2, None)
+    recent = sorted(recent_by_destination.values(),
+                    key=lambda row: (row.get('processed_at') or '', row['id']), reverse=True)
+    seen = set()
     for row in recent:
         if all(len(result[key]) >= limit for key in ("all", "star", "studio", "vice")):
             break
