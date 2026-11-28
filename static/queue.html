@@ -4314,7 +4314,7 @@
       <button type="button" class="btn-icon" onclick="closeBulkFolderSort()" style="background:none;border:none;color:var(--dim);cursor:pointer;padding:4px 6px;font-size:var(--text-body);flex-shrink:0"><i class="fa-solid fa-x"></i></button>
     </div>
     <div class="modal-body" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 18px;display:flex;flex-direction:column;gap:8px">
-      <div id="bulkFolderHint" style="font-size:var(--text-small);color:var(--dim);line-height:1.5;font-style:italic">Title comes from the filename (without extension), date from the file's modification time, and the folder name becomes the studio or main performer. Add any extra co-stars in the Additional performers field. Only ticked rows are processed.</div>
+      <div id="bulkFolderHint" style="font-size:var(--text-small);color:var(--dim);line-height:1.5;font-style:italic">Titles omit matching performer/studio prefixes and technical filename tags. Review before filing. Dates use the recorded file modification time; the folder supplies the studio or main performer. Only ticked rows are processed.</div>
       <div id="bulkFolderList" style="display:flex;flex-direction:column;gap:10px"></div>
       <div id="bulkFolderEmpty" style="display:none;padding:24px;text-align:center;color:var(--dim);font-style:italic">No pending files in this folder.</div>
     </div>
@@ -4329,7 +4329,7 @@
 <link rel="stylesheet" href="/static/queue-history.css?v=20261103">
 <script defer src="/static/queue-history.js?v=20261127-loading-animation"></script>
 <script defer src="/static/queue-changes.js?v=1"></script>
-<script defer src="/static/queue.js?v=20261128-file-count-sort"></script>
+<script defer src="/static/queue.js?v=20261128-manual-titles"></script>
 
 <!-- Queue duplicates modal — same phash grouping / keeper rules as Library Health. -->
 <style>

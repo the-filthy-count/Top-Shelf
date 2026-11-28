@@ -6439,6 +6439,41 @@
   let _bulkFolderStripObserver = null;
   let _bulkFolderState = { folder: '', name: '', rows: [], tokens: [] };
 
+  function _bulkFolderSuggestedTitle(file, folderName) {
+    const filename = String(file.filename || '').replace(/\\/g, '/');
+    let title = filename.split('/').pop().replace(/\.[^.]+$/, '');
+    const identityKey = value => String(value || '').normalize('NFKC').toLowerCase()
+      .replace(/4/g, 'for').replace(/2/g, 'to').replace(/[^\p{L}\p{N}]/gu, '');
+    const names = [folderName, filename.split('/').slice(-2, -1)[0], file.match_studio,
+      ...(Array.isArray(file.performers) ? file.performers : String(file.performers || '').split(','))];
+    const identities = new Set(names.filter(x => typeof x === 'string' && x.trim()).map(identityKey));
+    // Strip routing labels only when they match a known folder/identity.
+    // Keep descriptive brackets such as [Part 2] and [Interview].
+    for (;;) {
+      const before = title;
+      const bracket = title.match(/^\s*\[([^\]]+)\]\s*/);
+      if (bracket && identities.has(identityKey(bracket[1]))) title = title.slice(bracket[0].length);
+      title = title.replace(/^[\s\-–—_|]+/, '');
+      // Handles spaced names and compact uploader handles without stripping
+      // a name that merely happens to be the beginning of a longer word.
+      const boundaries = [...title.matchAll(/[\s\-–—_|]+/g)].map(m => m.index).concat(title.length);
+      for (const end of boundaries.reverse()) {
+        if (identities.has(identityKey(title.slice(0, end)))) {
+          title = title.slice(end).replace(/^[\s\-–—_|]+/, '');
+          break;
+        }
+      }
+      if (title === before) break;
+    }
+    title = title.replace(/\[TS-[a-z0-9]+\]/gi, '');
+    const technical = /\b(?:2160p|1080p|720p|480p|360p|x26[45]|h[ .]?26[45]|hevc|web[ ._-]?dl|webrip|bluray|\d{2,3}fps|\d+kbps)\b/gi;
+    title = title.replace(technical, '').replace(/\[\s*\]|\(\s*\)/g, '');
+    title = title.replace(/_/g, ' ').replace(/(?<=\p{L})\.(?=\p{L})/gu, ' ')
+      .replace(/\s*[-–—]\s*[-–—]+\s*/g, ' - ')
+      .replace(/\s+/g, ' ').replace(/^[\s.\-–—|]+|[\s.\-–—|]+$/g, '');
+    return title;
+  }
+
   function _bulkFolderRecordedDate(file) {
     const value = String(file?.parsed?.file_mtime || '');
     return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
@@ -6496,7 +6531,7 @@
     const rowsHtml = items.map((f, i) => {
       const fn = f.filename || '';
       const base = fn.split('/').pop() || fn;
-      const guessTitle = base.replace(/\.[^.\\/]+$/, '');
+      const guessTitle = _bulkFolderSuggestedTitle(f, name);
       const safeIdx = 'bf_' + i;
       const stripSlots = Array.from({length: 5}, () =>
         '<div class="qfs-thumb"><div class="qfs-thumb-empty"><span class="loader loader--btn loader--muted" role="status" aria-label="Loading frames"></span></div></div>'
