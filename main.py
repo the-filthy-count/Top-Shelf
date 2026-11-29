@@ -38080,6 +38080,10 @@ def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
         return
     try:
         replacement = Path(destination).resolve()
+        rows = [row for row in db.library_files_active_matching_phash(phash)
+                if row.get("destination") and Path(row["destination"]) != replacement]
+        if not rows:
+            return
         if not replacement.is_file():
             return
         replacement_signature = db.media_file_signature(replacement)
@@ -38094,8 +38098,7 @@ def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
         if not owners:
             return
         scope = max(owners, key=lambda path: len(path.parts))
-        new_payload = _queue_source_video_dup_compare_payload(replacement)
-        rows = db.library_files_active_matching_phash(phash)
+        new_payload = None
         seen = set()
         for row in rows:
             old = Path(row.get("destination") or "").resolve()
@@ -38107,6 +38110,8 @@ def _cleanup_superseded_library_copies(result: dict, phash: str) -> None:
                 continue
             if db.media_file_signature(old) != old_signature:
                 continue
+            if new_payload is None:
+                new_payload = _queue_source_video_dup_compare_payload(replacement)
             old_payload = _health_dup_file_payload(dict(row))
             old_payload['media_duration'] = get_video_duration(old)
             if not _library_duplicate_comparable(old_payload, new_payload):

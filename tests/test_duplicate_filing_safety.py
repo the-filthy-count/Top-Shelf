@@ -28,6 +28,22 @@ class DuplicateSafetyTests(unittest.TestCase):
             cleanup({'status':'filed','destination':str(new)},'hash');delete.assert_called_once_with(str(old), permanent=True)
             self.assertTrue(old.exists()) # all deletions mocked
 
+    def test_no_other_copy_skips_media_probes_and_library_walk(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            new = Path(tmp) / 'new.mp4'
+            new.touch()
+            probe = Mock(side_effect=AssertionError('Unexpected media probe'))
+            favourites = Mock(side_effect=AssertionError('Unexpected library walk'))
+            env = {'Path': Path, 'emit': Mock(),
+                   'db': SimpleNamespace(library_files_active_matching_phash=lambda ph: [{'destination': str(new)}],
+                                         media_file_signature=probe, favourite_list=favourites),
+                   '_queue_source_video_dup_compare_payload': probe}
+            cleanup = load('main.py', '_cleanup_superseded_library_copies', env)
+            cleanup({'status': 'filed', 'destination': str(new)}, 'hash')
+            probe.assert_not_called()
+            favourites.assert_not_called()
+            env['emit'].assert_not_called()
+
     def test_rename_clears_derived_metadata(self):
         conn=sqlite3.connect(':memory:');conn.row_factory=sqlite3.Row;self.addCleanup(conn.close)
         conn.execute('CREATE TABLE processed_files (id INTEGER, filename TEXT, filename_stem TEXT, filename_ext TEXT, parsed_meta_json TEXT, guess_studio TEXT, guess_performers TEXT, guess_lib_gen TEXT, perf_resolver_json TEXT)')
