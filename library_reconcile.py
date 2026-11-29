@@ -1,4 +1,5 @@
 """Incremental reconciliation of filed videos after external processing."""
+import json
 from pathlib import Path
 from threading import Lock
 from time import monotonic
@@ -53,7 +54,22 @@ def replacement(row, rows, extensions):
         return None
     return matches[0] if len(matches) == 1 else None
 
-def refresh(db, row, path, compute, probe, *, known_hash=None, known_signature=None):
+def saved_media_probe(media, expected_signature, path, probe):
+    """Reuse inbox analysis only for the unchanged file that was moved."""
+    try:
+        cached = json.loads(media.get('media_signature') or 'null')
+        valid = (cached and tuple(cached[2:4]) == expected_signature
+                 and signature(path) == expected_signature
+                 and all(media.get(k) for k in ('media_codec', 'media_width', 'media_height')))
+    except (ValueError, TypeError, OSError):
+        valid = False
+    if not valid:
+        return probe({}, path)
+    # Let the normal helper derive filesystem dates, while skipping ffprobe.
+    return probe({**media, 'media_mtime': path.stat().st_mtime}, path)
+
+
+def refresh(db, row, path, compute, probe, *, known_hash=None, known_signature=None, known_media=None):
     """Publish only results for a file unchanged throughout hashing/probing."""
     path = Path(path)
     before = signature(path)
@@ -77,7 +93,7 @@ def refresh(db, row, path, compute, probe, *, known_hash=None, known_signature=N
         _decode_failures.pop(key, None)
     if not h:
         return False
-    fields = probe({}, path)
+    fields = saved_media_probe(known_media, known_signature, path, probe) if known_media else probe({}, path)
     if fields is None or signature(path) != before:
         return False
     mt, created, codec, width, height = fields

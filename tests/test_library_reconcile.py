@@ -7,6 +7,23 @@ from unittest.mock import patch
 import library_reconcile as lr
 
 class ReconcileTests(unittest.TestCase):
+    def test_saved_media_reused_only_when_signature_matches(self):
+        import json
+        from unittest.mock import Mock
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / 'video.mp4'
+            video.write_bytes(b'video')
+            sig = lr.signature(video)
+            media = dict(media_signature=json.dumps([1, 2, *sig, 3]),
+                         media_codec='h264', media_width=1920, media_height=1080)
+            probe = Mock(return_value=('fields',))
+            lr.saved_media_probe(media, sig, video, probe)
+            self.assertEqual(probe.call_args.args[0]['media_width'], 1920)
+            self.assertIn('media_mtime', probe.call_args.args[0])
+            video.write_bytes(b'changed video')
+            lr.saved_media_probe(media, sig, video, probe)
+            self.assertEqual(probe.call_args.args[0], {})
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)

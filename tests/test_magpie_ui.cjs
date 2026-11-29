@@ -75,3 +75,9 @@ test('failed Magpie shows a right-aligned warning without a percent sign',()=>{
  assert.match(unknown,/dl-magpie-unknown"[^>]*>Unknown</);
  assert.doesNotMatch(unknown,/dl-tile-pct-sym/);
  });
+test('password is forwarded verbatim and cleared after successful submission',async()=>{
+ const s=setup();await flush();s.el('magpieUrl').value='https://example.com/gallery';
+ s.el('magpiePassword').value=' secret ';s.el('magpieForm').listeners.submit({preventDefault(){}});
+ await flush();assert.equal(JSON.parse(s.requests.at(-1).options.body).password,' secret ');
+ assert.equal(s.el('magpiePassword').value,'');
+});

@@ -8488,6 +8488,12 @@ def _submit_scene_phash_after_filing(source: str, scene_id: str, filename: str) 
 
 
 def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> dict:
+    stage_started = time.monotonic()
+    def stage_done(label):
+        nonlocal stage_started
+        now = time.monotonic()
+        emit(f"  Filing timing: {label} {now - stage_started:.2f}s")
+        stage_started = now
     settings = db.get_settings()
     require_complete_queue_video(video, settings)
     filename = db.queue_file_key(video, settings)
@@ -8507,6 +8513,7 @@ def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> d
         except Exception:
             scene["_scope"] = ""
     plan = _scene_filing_plan(scene, settings, source, video.suffix, source_video=video)
+    stage_done("routing")
     from app.core.queue_changes import annotate_current
     destination = str(plan['dest_season'] / (plan['base_name'] + video.suffix)) if plan.get('dest_season') and plan.get('base_name') else None
     annotate_current(destination=destination, scene=scene, source=source)
@@ -8622,6 +8629,7 @@ def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> d
         finish(scene_dest)
         staged_nfo.unlink(missing_ok=True)
     emit("  NFO: saved")
+    stage_done("move and metadata")
 
     if thumb_data_url and thumb_data_url.startswith("data:image"):
         try:
@@ -8665,7 +8673,9 @@ def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> d
         match_external_id=scene_ext_id,
     )
 
+    stage_done("thumbnail and record")
     _health_register_filed_scene(filename, destination, known_signature=source_signature)
+    stage_done("library index")
 
     # Fire the phash back to the source DB (StashDB by default; the
     # per-DB toggle picks up FansDB / JAVStash when the user opts in).
@@ -8717,6 +8727,7 @@ def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> d
     except Exception as exc:
         emit(f"  Client remove (scene import): {exc}")
 
+    stage_done("post-filing housekeeping")
     emit("  DONE")
     return {"status": "filed", "destination": destination}
 
@@ -36485,7 +36496,7 @@ def library_post_process(payload: dict):
     return {"queued": True, "row_id": row_id}
 
 
-def _complete_filed_index(destination, known_hash=None, known_signature=None):
+def _complete_filed_index(destination, known_hash=None, known_signature=None, known_media=None):
     from library_reconcile import needs_hash, refresh
     path = Path(destination)
     row = db.library_file_get_by_destination(destination)
@@ -36496,7 +36507,7 @@ def _complete_filed_index(destination, known_hash=None, known_signature=None):
         db.library_file_clear_removed_if_exists(destination)
         return
     if not refresh(db, row, path, compute_phash, _library_index_compute_media_probe_fields,
-                   known_hash=known_hash, known_signature=known_signature):
+                   known_hash=known_hash, known_signature=known_signature, known_media=known_media):
         raise RuntimeError("Filed video index incomplete; reconciliation will retry")
 
 
@@ -36520,7 +36531,9 @@ def _health_register_filed_scene(filename: str, destination: str, *, known_signa
             source_record_id=pid,
             phash_1=ph,
         )
-        _complete_filed_index(dest_res, ph, known_signature)
+        with db.get_conn() as conn:
+            cached = conn.execute("SELECT media_signature,media_codec,media_width,media_height FROM processed_files WHERE filename=?", (filename,)).fetchone()
+        _complete_filed_index(dest_res, ph, known_signature, dict(cached) if cached and reuse_source_hash else None)
     except Exception as e:
         emit(f"  Library file index incomplete; reconciliation will retry: {e}")
 

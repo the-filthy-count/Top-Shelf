@@ -7,6 +7,12 @@ import requests
 import magpie_integration as magpie
 
 class MagpieTests(unittest.TestCase):
+    def test_download_password_forwarded_without_exposing_in_model_repr(self):
+        body = magpie.Download(url='https://example.com/gallery', destination_id='photos', password=' secret ')
+        self.assertNotIn(' secret ', repr(body))
+        self.client.post('/api/magpie/downloads', json={'url': body.url, 'destination_id': 'photos', 'password': ' secret '})
+        self.assertEqual(self.session.request.call_args.kwargs['json']['password'], ' secret ')
+
     def setUp(self):
         magpie.invalidate()
         self.settings={'magpie_url':'http://nas:9080','magpie_token':'magpie_secret'}

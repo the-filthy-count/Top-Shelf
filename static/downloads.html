@@ -1164,7 +1164,7 @@
     html body dialog.dl-remove-dialog .dl-remove-actions button.btn-secondary {width:100%;}
   }
   #magpieAdd {padding:0 18px;min-width:0;box-sizing:border-box;}
-  #magpieForm {display:grid;grid-template-columns:minmax(140px,2fr) minmax(90px,1fr) minmax(120px,1.5fr) 96px;gap:16px;align-items:center;margin:16px 0;}
+  #magpieForm {display:grid;grid-template-columns:minmax(140px,2fr) minmax(90px,.8fr) minmax(120px,1.3fr) minmax(110px,.8fr) 96px;gap:10px;align-items:center;margin:16px 0;}
   #magpieForm .field-input, #magpieForm #magpieSubmit {height:var(--control-height);min-height:var(--control-height);max-height:var(--control-height);box-sizing:border-box;margin:0;}
   #magpieForm #magpieSubmit {width:96px;min-width:96px;padding:0 12px;justify-content:center;position:relative;isolation:isolate;overflow:hidden;}
   #magpieSubmit::before {content:"";position:absolute;inset:2px;background:url('/static/logos/magpielogo.webp?v=da0f16737fcc') center/contain no-repeat;opacity:.45;pointer-events:none;z-index:-1;}
@@ -1360,6 +1360,7 @@
         <select id="magpieCategory" class="field-input" aria-label="Category" required></select>
         <input id="magpieTag" class="field-input" list="magpieTagOptions" maxlength="256" aria-label="Filename tag" placeholder="Filename tag (optional)">
         <datalist id="magpieTagOptions"></datalist>
+        <input id="magpiePassword" class="field-input" type="password" maxlength="256" autocomplete="new-password" aria-label="Download password (optional)" placeholder="Password (optional)">
         <button id="magpieSubmit" type="submit" class="btn-secondary" disabled>Pluck</button>
       </form>
       <p id="magpieMessage" role="status"></p>
@@ -2119,10 +2120,12 @@
   if($('magpieForm')){
     $('magpieForm').addEventListener('submit',event=>{event.preventDefault();mutation($('magpieSubmit'),async()=>{
       const payload={url:$('magpieUrl').value.trim(),category:$('magpieCategory').value};
+      const password=$('magpiePassword').value;
+      if(password)payload.password=password;
       const tag=$('magpieTag').value.trim();
       if(tag){payload.custom_fields={tag};payload.filename_position='start';}
       await api('downloads','POST',payload);
-      $('magpieUrl').value='';window.loadDownloads?.();
+      $('magpieUrl').value='';$('magpiePassword').value='';window.loadDownloads?.();
     });});
     $('rows').addEventListener('click',event=>{
       const button=event.target.closest('[data-magpie-job]');if(!button)return;

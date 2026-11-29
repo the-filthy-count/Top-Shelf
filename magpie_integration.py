@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 import database as db
 
 class PrivateValidationRoute(APIRoute):
@@ -176,6 +176,7 @@ def downloads(status: str = '', offset: int = Query(0, ge=0)):
 
 
 class Download(BaseModel):
+    password: SecretStr | None = Field(default=None, min_length=1, max_length=256)
     url: str = Field(min_length=8, max_length=8192)
     destination_id: str = Field(default='', max_length=128)
     category: str = Field(default='', max_length=32)
@@ -201,6 +202,8 @@ def enqueue(body: Download):
     if any(not key.strip() or len(key)>64 or len(value)>256 for key,value in body.custom_fields.items()):
         raise HTTPException(400, 'Filename tags must have a name and contain at most 256 characters')
     payload = {'url':body.url, 'destination_id':destination_id}
+    if body.password is not None:
+        payload['password'] = body.password.get_secret_value()
     if body.custom_fields:
         payload.update(custom_fields=body.custom_fields, filename_position='start')
     result = request('POST', 'downloads', body=payload)
