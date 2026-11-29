@@ -23,7 +23,7 @@ class LibraryAliasTests(unittest.TestCase):
             if isinstance(node, ast.FunctionDef) and node.name in {'install','name_key','matches_names','library_identity','rows','matches_profile','profile_urls','profile_url_key','watchlist_urls'}:
                 exec(compile(ast.Module(body=[node],type_ignores=[]),'watchlist.py','exec'),ns)
         ns['install'](conn)
-        conn.execute('CREATE TABLE favourite_entities(kind TEXT, folder_name TEXT, aliases_json TEXT, match_tpdb_id TEXT, match_stashdb_id TEXT, match_fansdb_id TEXT, match_javstash_id TEXT, is_group INTEGER, group_ids_json TEXT)')
+        conn.execute('CREATE TABLE favourite_entities(kind TEXT, folder_name TEXT, aliases_json TEXT, match_tpdb_id TEXT, match_stashdb_id TEXT, match_fansdb_id TEXT, match_javstash_id TEXT, is_group INTEGER, group_ids_json TEXT, match_tpdb_name TEXT, match_stashdb_name TEXT, match_fansdb_name TEXT, match_javstash_name TEXT)')
         conn.execute("INSERT INTO favourite_entities(kind,folder_name,aliases_json) VALUES('performer','Canonical','[\"Stage Alias\"]')")
         conn.execute("INSERT INTO favourite_entities(kind,folder_name,is_group,group_ids_json) VALUES('performer','Group',1,?)", (json.dumps({'stashdb':[{'id':'member','name':'Group Member'}]}),))
         conn.execute("INSERT INTO favourite_entities(kind,folder_name,aliases_json) VALUES('studio','Studio Only','broken')")

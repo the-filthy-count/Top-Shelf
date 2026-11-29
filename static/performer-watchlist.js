@@ -8,6 +8,7 @@
       return `<a href="${esc(/^www\./i.test(url) ? 'https://' + url : url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(suffix)}`;
     }).join('');
   }
+  let loading = false, loadError = false;
   let items = [], timer, mounted = false, listFilter = '', databaseFilter = '';
   const reviewCandidates = row => row.candidates.filter(hit => !['Coomer', 'IAFD', 'Babepedia'].includes(hit.source));
   function visibleRow(row) {
@@ -20,13 +21,13 @@
   }
   const host = () => document.getElementById('performerWatchlist');
   async function api(path='', method='GET', body) {
-    const response = await fetch('/api/performer-watchlist'+path, {method,headers:{'Content-Type':'application/json'},body:body ? JSON.stringify(body):undefined});
+    const response = await fetch('/api/performer-watchlist'+path, {method,signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json'},body:body ? JSON.stringify(body):undefined});
     const result = await response.json();
     if (!response.ok) {
       if (response.status === 409 && result.detail?.name_conflict && !body?.confirm_same_name && confirm(result.detail.message)) {
         return api(path, method, {...body, confirm_same_name:true});
       }
-      throw Error(result.detail?.message || result.detail || 'Watchlist request failed');
+      throw Error(result.detail?.message || result.detail || result.error || ('Watchlist request failed (HTTP ' + response.status + ')'));
     }
     return result;
   }
@@ -69,11 +70,17 @@
     return `<div class="watch-checks"><div class="watch-check-heading"><span class="watch-state watch-state--${state}"><i class="fa-solid ${icons[state]}" aria-hidden="true"></i>${label}</span><span class="watch-checked-at">${row.checked_at ? '<i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(new Date(row.checked_at*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})) : 'Awaiting first check'}</span></div><div class="watch-databases">${databases}</div></div>`;
   }
   async function load() {
-    if(!host() || host().hidden) return;
+    if(!host() || host().hidden || loading) return;
+    loading = true;
     try {
       items = (await api()).items;
-      render();
-    } catch(e) {host().querySelector('.watch-status').textContent=e.message;}
+      loadError = false;
+      if (host()) render();
+    } catch(e) {
+      if (!loadError) window.toast?.((e.name === 'TimeoutError' ? 'Watchlist request timed out' : e.message) + '. Click to retry.',
+        {kind:'error',timeout:60000,action:{label:'Retry',callback:()=>{loadError=false;load();}}});
+      loadError = true;
+    } finally { loading = false; }
   }
   function render() {
       hidePhotoPreview();

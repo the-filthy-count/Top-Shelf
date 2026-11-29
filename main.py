@@ -7,6 +7,7 @@ Run with:
 
 from app.core.performer_creation import NameInUse, reserve_folder, identify_show, preserve_name
 from contextvars import ContextVar
+from app.integrations.tpdb_paging import get_list as _tpdb_get_list
 import asyncio
 from runtime_jobs import ActivityBuffer, BoundedExecutor
 import unicodedata
@@ -9750,7 +9751,7 @@ def _tpdb_scene_breakdowns(scene_id: str) -> list[dict]:
         _tpdb_breakdown_disk_put(scene_id, now + _TPDB_BREAKDOWN_CACHE_TTL, [])
         return []
     try:
-        resp = requests.get(
+        resp = _tpdb_get_list(
             f"https://api.theporndb.net/movies/{movie_id}/scenes",
             params={"page": 1, "per_page": 50},
             headers=headers, timeout=15,
@@ -10380,7 +10381,7 @@ def _collect_filtered_tpdb_movies(base_params: dict, page: int, page_size: int =
         params["limit"] = 50
         params.setdefault("order", "date")
         params.setdefault("direction", "desc")
-        resp = requests.get("https://api.theporndb.net/movies", params=params, headers=_tpdb_headers(), timeout=15)
+        resp = _tpdb_get_list("https://api.theporndb.net/movies", params=params, headers=_tpdb_headers(), timeout=15)
         if resp.status_code != 200:
             raise RuntimeError(f"TPDB returned {resp.status_code}")
 
@@ -17136,7 +17137,7 @@ def _tpdb_entity_scenes(kind: str, entity_id: str, limit: int) -> list[dict]:
         safe_seg = _tpdb_path_segment(seg)
         for params in ({"page": 1, "per_page": fetch_count}, {"page": 1, "limit": fetch_count}):
             try:
-                resp = requests.get(
+                resp = _tpdb_get_list(
                     f"https://api.theporndb.net/{path}/{safe_seg}/scenes",
                     params=params,
                     headers=headers,
@@ -19116,7 +19117,7 @@ def _search_tpdb_tags(query: str, *, limit: int = 25) -> list[dict]:
     if len(q) < 2:
         return []
     try:
-        r = requests.get(
+        r = _tpdb_get_list(
             "https://api.theporndb.net/tags",
             params={"q": q, "per_page": str(limit)},
             headers=_tpdb_headers(),
@@ -42723,7 +42724,7 @@ def _fetch_tpdb_performer_scenes_by_id(perf_id: str, label: str, headers: dict, 
     if not (perf_id or "").strip():
         return []
     try:
-        resp2 = requests.get(
+        resp2 = _tpdb_get_list(
             f"https://api.theporndb.net/performers/{perf_id.strip()}/scenes",
             params={"order": "date", "direction": "desc", "per_page": max(slice_n * 2, 10)},
             headers=headers,
@@ -42756,7 +42757,7 @@ def _fetch_tpdb_site_scenes_by_id(site_id: str, label: str, headers: dict, slice
     if not (site_id or "").strip():
         return []
     try:
-        resp2 = requests.get(
+        resp2 = _tpdb_get_list(
             f"https://api.theporndb.net/sites/{site_id.strip()}/scenes",
             params={
                 "page": 1,
@@ -44103,7 +44104,7 @@ def _fetch_tpdb_feed_from_api(limit: int = 24) -> list[dict]:
     what TPDB has been busy importing/backfilling.
     """
     try:
-        resp = requests.get(
+        resp = _tpdb_get_list(
             "https://api.theporndb.net/scenes",
             params={
                 "page": 1,
@@ -45261,7 +45262,7 @@ def _tpdb_resolve_entity(endpoint_path: str, name: str, limit: int = 8) -> list[
     if not name:
         return []
     try:
-        r = requests.get(
+        r = _tpdb_get_list(
             f"https://api.theporndb.net/{endpoint_path.strip('/')}",
             params={"q": name, "per_page": str(limit)},
             headers=_tpdb_headers(),
@@ -45456,7 +45457,7 @@ def api_scenes_search(payload: dict = Body(...)):
                     params.append(("tags[]", tid))
                 primary_label = f"tags={wanted_tag_ids}"
             try:
-                resp = requests.get(
+                resp = _tpdb_get_list(
                     "https://api.theporndb.net/scenes",
                     params=params, headers=_tpdb_headers(), timeout=15,
                 )
@@ -50296,7 +50297,7 @@ def _spotlight_v2_harvest_tpdb(api_key: str, pages: int) -> int:
     scenes_skipped_preferred = 0
     for page in range(1, max(1, pages) + 1):
         try:
-            resp = requests.get(
+            resp = _tpdb_get_list(
                 "https://api.theporndb.net/scenes",
                 params={"page": page, "per_page": _SPOTLIGHT_PER_PAGE},
                 headers=headers,

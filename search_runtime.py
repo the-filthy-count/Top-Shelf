@@ -7,7 +7,7 @@ import xml.etree.ElementTree as ET
 
 EXECUTOR = BoundedExecutor(max_workers=8, pending=24, thread_name_prefix='prowlarr')
 ADMISSION = threading.BoundedSemaphore(4)
-DEADLINE_SECONDS = 45.0
+DEADLINE_SECONDS = 15.0
 MAX_PAGES = 10
 MAX_RESULTS = 20000
 MAX_RESPONSE_BYTES = 4 * 1024 * 1024
@@ -34,7 +34,7 @@ def fetch_indexer(base, api_key, indexer, query, requester, parse, clear_cache,
             response = requester.get(f'{base}/{iid}/api', params={
                 't':'search', 'q':query, 'apikey':api_key, 'limit':100, 'offset':offset,
                 'cat':'6000,6010,6020,6030,6040,6050,6060,6070,6080,6090'},
-                timeout=min(3.0, remaining), stream=True)
+                timeout=min(10.0, remaining), stream=True)
             if response.status_code != 200:
                 if response.status_code in (400,404,500):
                     clear_cache()

@@ -2311,8 +2311,8 @@ window.countryFlagHtml = function (raw, extraClass) {
       filtersEl.innerHTML = '';
       filtersEl.hidden = true;
     }
-    statusEl.textContent = 'Searching Prowlarr…';
-    resultsEl.innerHTML = '<div class="ts-prowlarr-popup-empty">Please wait…</div>';
+    statusEl.textContent = '';
+    resultsEl.innerHTML = '<div class="ts-prowlarr-popup-empty"><span class="loader" role="status" aria-label="Searching Prowlarr"></span></div>';
     _refreshQueuedTitles().catch(() => {});
 
     const myToken = ++_embedToken;
@@ -2329,20 +2329,13 @@ window.countryFlagHtml = function (raw, extraClass) {
         if (!o.searchUrl && o.strictMatch !== false) params.append('strict_match', '1');
         if (!o.searchUrl) _appendStrictSceneParams(params, o, title);
         if (o.continuation) params.set('cursor', JSON.stringify(o.continuation));
-        const r = await fetch('/api/prowlarr/search?' + params.toString(), { credentials: 'same-origin', signal: controller.signal });
+        const r = await fetch('/api/prowlarr/search?' + params.toString(), { credentials: 'same-origin', signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]) });
         d = await r.json();
+        if (!r.ok) throw new Error(d.error || d.detail || 'Prowlarr request failed (HTTP ' + r.status + ')');
       }
       if (myToken !== _embedToken || _embedHost !== hostEl) return;
       if (d && !d.error) d.results = _mergeSearchPages(o.previousResults, d.results);
-      if (d && d.error) {
-        statusEl.textContent = d.error;
-        resultsEl.innerHTML = '';
-        if (filtersEl) {
-          filtersEl.innerHTML = '';
-          filtersEl.hidden = true;
-        }
-        return;
-      }
+      if (d && d.error) throw new Error(d.error);
       let releases = ((d && d.results) || []).slice();
       const totalRaw = releases.length;
       if (o.dedupe !== false) {
@@ -2368,7 +2361,12 @@ window.countryFlagHtml = function (raw, extraClass) {
       _showSearchContinuation(statusEl, d, () => window.mountEmbeddedProwlarrSearch(hostEl, {...o, preloadedResults:null, continuation:d.continuation, previousResults:d.results}));
     } catch (e) {
       if (myToken !== _embedToken || _embedHost !== hostEl) return;
-      statusEl.textContent = 'Search error: ' + (e.message || e);
+      statusEl.textContent = '';
+      if (!controller.signal.aborted) window.toast?.(
+        e.name === 'TimeoutError' ? 'Prowlarr search timed out. Click to retry.' : 'Prowlarr: ' + (e.message || e) + '. Click to retry.',
+        {kind: 'error', timeout: 60000, action: {label: 'Retry', callback: () => {
+          if (hostEl.isConnected) window.mountEmbeddedProwlarrSearch(hostEl, o);
+        }}});
       resultsEl.innerHTML = '';
       if (filtersEl) {
         filtersEl.innerHTML = '';

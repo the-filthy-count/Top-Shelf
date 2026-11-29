@@ -147,7 +147,7 @@ def rows():
                   'FansDB': 'match_fansdb_id', 'JAVStash': 'match_javstash_id'}
         library = set()
         library_names = set()
-        for record in c.execute("SELECT * FROM favourite_entities WHERE kind='performer'"):
+        for record in c.execute("SELECT folder_name, aliases_json, match_tpdb_id, match_tpdb_name, match_stashdb_id, match_stashdb_name, match_fansdb_id, match_fansdb_name, match_javstash_id, match_javstash_name, is_group, group_ids_json FROM favourite_entities WHERE kind='performer'"):
             entity = dict(record)
             names = [entity.get('folder_name')]
             names.extend(entity.get(field.replace('_id', '_name')) for field in fields.values())
