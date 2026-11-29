@@ -7299,6 +7299,7 @@
     try {
       const r = await window.tsModalFetch('suggestionsOverlay', '/api/queue/suggestions');
       const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || 'Could not load suggestions');
       _suggestionsFiles = (d.files || []).slice().sort((a,b) => {
         const score = file => Math.max(0,...(file.candidates || []).map(c => Number(c.score) || 0));
         return score(b)-score(a) || String(a.filename).localeCompare(String(b.filename));
@@ -7308,7 +7309,10 @@
       }
       _renderSuggestionsCurrent();
     } catch (e) { if (e?.name === 'AbortError') return;
-      body.innerHTML = '<div style="padding:18px;color:var(--red);font-size:var(--text-body)">Failed to load suggestions: ' + esc(e.message) + '</div>';
+      body.innerHTML = '<div style="padding:18px;text-align:center;color:var(--red)">'
+        + (e?.name === 'TimeoutError' ? 'Suggestions request timed out.' : 'Could not load suggestions: ' + esc(e.message))
+        + '<div style="margin-top:12px"><button type="button" class="btn-secondary" id="suggestionsRetry"><i class="fa-solid fa-rotate-right"></i> Retry</button></div></div>';
+      document.getElementById('suggestionsRetry')?.addEventListener('click', loadSuggestions);
     }
   }
   function suggestionsStep(delta) {

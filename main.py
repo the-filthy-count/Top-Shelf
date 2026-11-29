@@ -10229,11 +10229,19 @@ def _suggestion_candidate_passes_filters(candidate: dict) -> bool:
 def _filter_suggestion_file_list(files: list[dict]) -> list[dict]:
     """Drop candidates (and files with none left) that fail content filters."""
     from pathlib import Path
+    from app.core.queue_records import read, _library_links
+    from app.core.filename_parser import cache_signature
+    settings = db.get_settings() or {}
+    parser_signature = cache_signature(settings)
+    link_indexes = {kind: _library_links(kind) for kind in ('performer', 'studio')}
+    parser_context = {'library_indexes': _ensure_lib_idx(), 'studio_logos': db.studio_logo_list_all()}
     out: list[dict] = []
     for f in files or []:
         if any(part.startswith(".") for part in Path(f.get("filename") or "").parts):
             continue
-        record = db.queue_search_record(f.get("filename") or "")
+        record = read(f.get("filename") or "", settings=settings,
+                      parser_signature=parser_signature, link_indexes=link_indexes,
+                      parser_context=parser_context)
         studio = record['fields']['studio'] or ''
         required = record['fields']['performers'] or []
         from app.core.queue_records import saved_ids
@@ -10257,6 +10265,7 @@ def _filter_suggestion_file_list(files: list[dict]) -> list[dict]:
             continue
         row = dict(f)
         row["candidates"] = kept
+        row["file_id"] = record["file_id"]
         out.append(row)
     return out
 
@@ -40153,11 +40162,16 @@ async def api_queue_suggestions():
     def _load_files():
         files = _reviewable_suggestion_files()
         settings = db.get_settings() or {}
-        identities = db.file_identity_map()
         for file in files:
-            file["file_id"] = (identities.get(("processed_files", file["filename"])) or {}).get("id")
-            path = _resolve_queue_file_path(file["filename"], settings)
-            file["source_path"] = str(path) if path is not None else file["filename"]
+            # Display only: opening the review must not stat every NAS file.
+            # The actual filing operation still resolves and validates its source.
+            filename = file['filename']
+            parts = filename.split('/')
+            scope = parts[0] if len(parts) > 1 else ''
+            root_key = {'Vices': 'vice_download_watch_dir', 'JAV': 'jav_download_watch_dir'}.get(scope, 'source_dir')
+            root = settings.get(root_key) or ''
+            relative = '/'.join(parts[1:]) if root and root_key != 'source_dir' else filename
+            file['source_path'] = str(Path(root) / relative) if root else filename
         return files
 
     files = await run_in_threadpool(_load_files)
