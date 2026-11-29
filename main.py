@@ -469,7 +469,9 @@ def _manual_action_rehydrate() -> int:
         return 0
     replayed = 0
     try:
-        for row in db.manual_job_list_active(limit=64):
+        active_rows = db.manual_job_list_active(limit=64)
+        _bulk_lookahead.fill(active_rows)
+        for row in active_rows:
             job_id = int(row["id"])
             if job_id in _manual_enqueued_ids or _manual_action_queue.full():
                 continue
@@ -487,6 +489,10 @@ def _manual_action_rehydrate() -> int:
                     payload = command['payload']
                     from app.core.queue_changes import assert_actionable
                     assert_actionable(payload.get('file_id'))
+                    if command['action'] == 'bulk_folder':
+                        prepared = _bulk_lookahead.take(job_id, payload)
+                        if prepared is not None:
+                            payload['_prepared_bulk'] = prepared
                     with owner(payload.get('file_id'), payload.get('_change_revision')):
                         _MANUAL_JOB_RUNNERS[command['action']](payload)
                     db.manual_job_delete(job_id)
@@ -528,7 +534,18 @@ def _manual_runner_prep_video(payload: dict) -> tuple[str, Path] | None:
     if not filename:
         raise ValueError("Manual job has no filename")
     settings = db.get_settings()
-    video = _resolve_queue_file_path(filename, settings)
+    prepared = payload.get('_prepared_bulk')
+    video = None
+    if prepared and prepared.get('filename') == filename and all(
+            settings.get(key) == value for key, value in prepared['roots'].items()):
+        candidate = Path(prepared['video'])
+        try:
+            if db.media_file_signature(candidate) == prepared['signature']:
+                video = candidate
+        except OSError:
+            pass
+    if video is None:
+        video = _resolve_queue_file_path(filename, settings)
     if video is None or not video.exists():
         emit(f"FILE {filename}")
         emit("  ERROR: source file no longer exists — skipping")
@@ -585,8 +602,33 @@ def _manual_runner_wrap(payload: dict, log_source: str, run_impl: Callable[[str,
             emit("---")
 
 
-@_register_manual_job("bulk_folder")
-def _manual_run_bulk_folder(payload: dict) -> None:
+def _bulk_vice_name(folder, settings):
+    # Routing only needs names. Do not normalize every vice tag for each file.
+    if not settings.get('vices_json') and settings.get('monitored_tags'):
+        raise ValueError('Legacy vice settings require normal preparation')
+    raw = settings.get('vices_json') or '[]'
+    try:
+        entries = json.loads(raw)
+    except (ValueError, TypeError):
+        entries = None
+    if not isinstance(entries, list):
+        raise ValueError('Legacy vice settings require normal preparation')
+    hit = folder.strip().lower()
+    for entry in entries:
+        name = str(entry.get('name') or '').strip() if isinstance(entry, dict) else ''
+        if name and (_vice_folder_name(name) or name).strip().lower() == hit:
+            return name
+    return None
+
+
+def _prepare_bulk_folder(payload):
+    settings = db.get_settings()
+    from app.core.manual_identity import resolve_payload
+    filename = resolve_payload(payload)
+    video = _resolve_queue_file_path(filename, settings)
+    if video is None:
+        raise FileNotFoundError('Source file no longer exists')
+    signature = db.media_file_signature(video)
     folder      = (payload.get("folder") or "").strip()
     kind        = (payload.get("kind") or "").strip().lower()
     title       = (payload.get("title") or "").strip()
@@ -597,7 +639,7 @@ def _manual_run_bulk_folder(payload: dict) -> None:
     # vice's inbox files under that vice regardless of studio/performer
     # classification. Without this the folder would be classified as
     # performer and files would land under the studio/performer library.
-    matched_vice = _vice_folder_match(folder)
+    matched_vice = _bulk_vice_name(folder, settings)
     if matched_vice:
         kind = "vice"
     if kind not in ("studio", "performer", "vice"):
@@ -620,6 +662,31 @@ def _manual_run_bulk_folder(payload: dict) -> None:
     }
     if kind == "vice":
         scene["_force_vice"] = matched_vice or folder
+
+    return {'folder': folder, 'kind': kind, 'scene': scene,
+            'vices_json': settings.get('vices_json'),
+            'filename': filename, 'video': str(video), 'signature': signature,
+            'roots': {key: settings.get(key) for key in
+                      ('source_dir', 'vice_download_watch_dir', 'jav_download_watch_dir')}}
+
+
+from app.core.manual_lookahead import ManualLookahead
+_bulk_lookahead = ManualLookahead(_prepare_bulk_folder)
+
+
+@_register_manual_job("bulk_folder")
+def _manual_run_bulk_folder(payload: dict) -> None:
+    prepared = payload.get('_prepared_bulk')
+    settings = db.get_settings()
+    if prepared is None or prepared['vices_json'] != settings.get('vices_json'):
+        try:
+            prepared = _prepare_bulk_folder(payload)
+        except ValueError:
+            # Complete legacy migration on the serial worker, never in lookahead.
+            _load_vices()
+            prepared = _prepare_bulk_folder(payload)
+    payload = {**payload, '_prepared_bulk': prepared}
+    folder, kind, scene = prepared['folder'], prepared['kind'], prepared['scene']
 
     def _run(filename: str, video: Path):
         emit(f"  Source: manual bulk → {folder} ({kind})")
@@ -2330,6 +2397,7 @@ async def startup():
 async def shutdown():
     global observer, download_observer, movie_observer
     _runtime_stop.set()
+    _bulk_lookahead.shutdown()
     from app.core.action_commands import shutdown as stop_saved_actions
     stop_saved_actions()
     from media_budget import shutdown as stop_media
