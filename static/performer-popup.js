@@ -962,12 +962,7 @@
             // even after the modal had visibly opened. Stay on-page and
             // surface the error via the console instead.
             console.error('Manage posters:', err);
-            const notice = document.createElement('div');
-            notice.className = 'pp-error';
-            notice.setAttribute('role', 'alert');
-            notice.textContent = 'Unable to open the image manager. Please try again.';
-            m.querySelector('.pp-cell-bio .pp-error')?.remove();
-            m.querySelector('.pp-cell-bio').appendChild(notice);
+            window.toast?.('Unable to open the image manager. Please try again.', { kind: 'error' });
             return;
           }
           // Only reached when neither ensure nor open exists on window
@@ -987,9 +982,10 @@
     const message = error.name === 'AbortError'
       ? 'The performer lookup timed out. Please try again.'
       : (error.message || 'Unable to load this performer.');
-    m.querySelector('.pp-cell-bio').innerHTML = `<div class="pp-error" role="alert">${ESC(message)}
-      <button type="button" class="btn-secondary" data-pp-retry>Retry</button></div>`;
-    m.querySelector('[data-pp-retry]').onclick = () => openPerformerPopup({ ...opts, _refresh: false });
+    m.querySelector('.pp-cell-bio').innerHTML = '';
+    reportPerformerLoadError(message + ' Click to retry.', () => {
+      if (m.isConnected) openPerformerPopup({ ...opts, _refresh: false });
+    });
   }
 
 
@@ -2016,6 +2012,13 @@
     });
   }
 
+  function reportPerformerLoadError(message, retry) {
+    window.toast?.(message, {
+      kind: 'error', timeout: 60000,
+      action: { label: 'Retry', callback: retry },
+    });
+  }
+
   async function loadSavedFilmography(el, data) {
     const rowId = data.library_status?.row_id;
     const externalSources = [['tpdb', 'tpdb_id'], ['stashdb', 'stash_id'], ['fansdb', 'fansdb_id'], ['javstash', 'javstash_id']].filter(([, key]) => data.identity?.[key]);
@@ -2045,11 +2048,18 @@
           status.textContent = (result.loading ? 'Fetching filmography… ' : '') + (result.films || []).length + (result.preview ? ' recent scenes' : ' scenes');
           status.title = (result.sources || []).filter(s => s.state !== 'Not linked' && s.state !== 'API key missing').map(s => s.source + ': ' + s.state).join('\n');
           const failures = (result.sources || []).filter(s => s.state.includes('failed'));
-          if (!result.loading && failures.length) status.textContent += ' · ' + failures.map(s => s.source + ': ' + s.state).join(' · ');
+          if (!result.loading && failures.length) reportPerformerLoadError(
+            'Filmography: ' + failures.map(s => s.source + ': ' + s.state).join(' · ') + '. Click to retry.',
+            () => { if (el.isConnected) fetchFilms(true); });
           if (!result.loading) break;
           await new Promise(resolve => setTimeout(resolve, 1500));
         }
-      } catch (error) { if (el.isConnected) status.textContent = error.message; }
+      } catch (error) {
+        if (el.isConnected) {
+          status.textContent = '';
+          reportPerformerLoadError('Could not load filmography. Click to retry.', () => { if (el.isConnected) fetchFilms(true); });
+        }
+      }
       finally { busy = false; button.disabled = false; }
     }
     button.onclick = () => fetchFilms(true);
@@ -2219,16 +2229,10 @@
     let merged = [];
     const failures = [];
     const showRetry = () => {
-      const message = document.createElement('div');
-      message.className = 'pp-error';
-      message.textContent = 'Could not load scenes from ' + [...new Set(failures)].join(', ') + '. ';
-      const retry = document.createElement('button');
-      retry.type = 'button';
-      retry.className = 'btn';
-      retry.textContent = 'Retry';
-      retry.addEventListener('click', () => renderCarousel(el, data, signal));
-      message.appendChild(retry);
-      el.prepend(message);
+      reportPerformerLoadError(
+        'Could not load scenes from ' + [...new Set(failures)].join(', ') + '. Click to retry.',
+        () => { if (el.isConnected && !signal?.aborted) renderCarousel(el, data, signal); }
+      );
     };
     if (hasAnyId) {
       try {
@@ -2264,7 +2268,12 @@
           if (!merged.length && Array.isArray(d && d.scenes)) merged = merged.concat(d.scenes);
         }
       } catch (e) {
-        el.innerHTML = `<div class="pp-error">${ESC(e.message || 'Error')}</div>`;
+        if (!signal?.aborted) {
+          el.querySelectorAll('.loader').forEach(loader => loader.remove());
+          reportPerformerLoadError('Could not load scenes. Click to retry.', () => {
+            if (el.isConnected && !signal?.aborted) renderCarousel(el, data, signal);
+          });
+        }
         return;
       }
     }
@@ -2274,7 +2283,9 @@
     // cache entry from before this guard could still carry them.
     merged = merged.filter(s => s && s.match !== 'name');
     if (!merged.length && failures.length) {
-      el.innerHTML = '';
+      // Preserve the grid footprint without leaving loading animations running.
+      el.querySelectorAll('.loader').forEach(loader => loader.remove());
+      el.querySelectorAll('.scene-card--loading').forEach(card => card.classList.remove('scene-card--loading'));
       showRetry();
       return;
     }

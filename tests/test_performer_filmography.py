@@ -55,3 +55,13 @@ class FilmographyTests(unittest.TestCase):
         ids=f.identity({'match_tpdb_id':'one','group_ids_json':'{"tpdb":["two", {"id":"one"}], "fansdb":["three"]}'})
         self.assertEqual(ids['tpdb'],['one','two'])
         self.assertEqual(ids['fansdb'],['three'])
+
+class TPDBPageLimitTests(unittest.TestCase):
+    def test_tpdb_uses_valid_page_size_and_continues(self):
+        session = Mock()
+        session.get.side_effect = [Mock(json=lambda: {'data': [{'id': 'a'}], 'meta': {'last_page': 2}}),
+                                   Mock(json=lambda: {'data': [{'id': 'b'}], 'meta': {'last_page': 2}})]
+        rows = f.fetch_source('tpdb', 'performer', 'key', session=session)
+        self.assertEqual([r['id'] for r in rows], ['a', 'b'])
+        self.assertEqual([c.kwargs['params'] for c in session.get.call_args_list],
+                         [{'page': 1, 'per_page': 25}, {'page': 2, 'per_page': 25}])

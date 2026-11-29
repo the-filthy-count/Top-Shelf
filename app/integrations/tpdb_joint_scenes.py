@@ -10,7 +10,7 @@ def joint_scenes(performer_ids, api_key, get, max_pages=20):
     out, seen = [], set()
     for page in range(1, max_pages + 1):
         response = get(url, headers={'Accept': 'application/json', 'Authorization': 'Bearer ' + api_key},
-                       params={'page': page, 'per_page': 100}, timeout=30)
+                       params={'page': page, 'per_page': 25}, timeout=30)
         response.raise_for_status()
         body = response.json()
         rows = body.get('data')

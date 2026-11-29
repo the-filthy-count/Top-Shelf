@@ -47,7 +47,7 @@ def fetch_source(source, performer_id, api_key, session=requests, limit=None):
         if source == 'tpdb':
             response = session.get(host + '/performers/' + quote(performer_id, safe='') + '/scenes',
                 headers={'Authorization': 'Bearer ' + api_key, 'Accept': 'application/json'},
-                params={'page': page, 'per_page': 100}, timeout=30)
+                params={'page': page, 'per_page': 25}, timeout=30)
         else:
             response = session.post(host + '/graphql', headers={'ApiKey': api_key},
                 json={'query': QUERY, 'variables': {'input': {'page': page, 'per_page': 50,

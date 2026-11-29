@@ -41667,18 +41667,23 @@ def get_scenes_recent_cached_or_compute(
 
             for lookup in lookups:
                 url = f"https://api.theporndb.net/{'performers' if entity_type == 'performer' else 'sites'}/{lookup}/scenes"
-                # Bumped per_page from 20 → 60: studio results pass through
-                # the content/tag filters, and prolific studios like
-                # Backroom Casting Couch were ending up with <18 cards
-                # because the smaller pool was too thin to survive
-                # filtering. 60 gives the 6×3 studio grid headroom.
-                resp = requests.get(url, params={"page": 1, "per_page": 60},
-                                    headers=_tpdb_headers(), timeout=15)
-                if resp.status_code != 200:
-                    raise RuntimeError(f"TPDB returned HTTP {resp.status_code}")
-                data_raw = resp.json().get("data")
-                if not isinstance(data_raw, list):
-                    raise RuntimeError("TPDB returned an invalid scene list")
+                # TPDB caps each page at 25. Keep the existing 60-scene
+                # filter pool by fetching bounded pages instead of an invalid limit.
+                data_raw = []
+                for page in range(1, 4):
+                    resp = requests.get(url, params={"page": page, "per_page": 25},
+                                        headers=_tpdb_headers(), timeout=15)
+                    if resp.status_code != 200:
+                        raise RuntimeError(f"TPDB returned HTTP {resp.status_code}")
+                    body = resp.json()
+                    batch = body.get("data")
+                    if not isinstance(batch, list):
+                        raise RuntimeError("TPDB returned an invalid scene list")
+                    data_raw.extend(batch)
+                    last_page = (body.get("meta") or {}).get("last_page")
+                    if (last_page is not None and page >= int(last_page)) or (last_page is None and not (body.get("links") or {}).get("next")):
+                        break
+                data_raw = data_raw[:60]
                 out = []
                 for s in data_raw:
                     genders = _extract_movie_genders(s)

@@ -11,6 +11,7 @@ class TPDBJointScenesTests(unittest.TestCase):
         self.assertTrue(complete);self.assertEqual([r['id'] for r in rows],['right'])
         self.assertEqual([p['performer']['id'] for p in rows[0]['performers']],['a','b'])
         self.assertEqual([c.kwargs['params']['page'] for c in get.call_args_list],[1,2])
+        self.assertTrue(all(c.kwargs['params']['per_page'] == 25 for c in get.call_args_list))
 
     def test_bound_and_malformed_payload_are_not_successful_misses(self):
         get=Mock(return_value=Mock(json=lambda:{'data':[],'meta':{'last_page':5}}))
