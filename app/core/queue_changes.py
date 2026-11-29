@@ -323,6 +323,14 @@ def recover(conn):
             conn.execute('UPDATE queue_changes SET desired_json=? WHERE file_id=?', (json.dumps(desired), row['file_id']))
         if not safe:
             conn.execute("UPDATE processing_jobs SET state='failed',error=? WHERE file_id=?",(error,row['file_id']))
+    # No worker survives a process restart. Reflect recovered work state in
+    # the file status used by folder counters, without altering filed records.
+    for table in ('processed_files', 'processed_movies'):
+        conn.execute(f"""UPDATE {table} SET status=CASE WHEN EXISTS (
+            SELECT 1 FROM file_assets a JOIN queue_changes c ON c.file_id=a.id
+            WHERE a.queue_table=? AND a.queue_id={table}.id
+            AND c.state IN ('blocked','failed')) THEN 'error' ELSE 'pending' END
+            WHERE status='processing'""", (table,))
     if conn.execute("SELECT 1 FROM sqlite_master WHERE name='file_assets'").fetchone():
         # Upgrade old retry rows once. Subsequent scheduling reads only commands.
         for job in conn.execute("""SELECT j.* FROM processing_jobs j

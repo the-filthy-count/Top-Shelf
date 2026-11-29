@@ -7732,27 +7732,31 @@ def library_match_scenes(items: list) -> dict[str, dict]:
 
 def manual_job_create(job_type: str, label: str, display_name: str, payload: dict) -> int:
     """Insert a pending job row and return its id."""
+    return manual_jobs_create([(job_type, label, display_name, payload)])[0]
+
+
+def manual_jobs_create(jobs: list[tuple]) -> list[int]:
+    """Persist a batch and its canonical commands atomically, with one commit."""
+    from app.core.queue_changes import request
+    ids = []
     with get_conn() as conn:
         conn.execute('BEGIN IMMEDIATE')
-        payload = dict(payload or {})
-        if payload.get('file_id'):
-            from app.core.queue_changes import request
-            payload['_change_revision'] = request(conn, payload['file_id'], job_type, payload, expected_revision=payload.pop('_expected_change_revision',None))
-        cur = conn.execute(
-            "INSERT INTO manual_queue_jobs "
-            "(job_type, label, display_name, payload_json, status, created_at) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (
-                job_type,
-                label or "",
-                display_name or "",
-                json.dumps(payload or {}),
-                "pending",
-                datetime.utcnow().isoformat(),
-            ),
-        )
+        for job_type, label, display_name, original in jobs:
+            payload = dict(original or {})
+            if payload.get('file_id'):
+                payload['_change_revision'] = request(
+                    conn, payload['file_id'], job_type, payload,
+                    expected_revision=payload.pop('_expected_change_revision', None))
+            cur = conn.execute(
+                "INSERT INTO manual_queue_jobs "
+                "(job_type, label, display_name, payload_json, status, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                (job_type, label or "", display_name or "", json.dumps(payload or {}),
+                 "pending", datetime.utcnow().isoformat()),
+            )
+            ids.append(int(cur.lastrowid))
         conn.commit()
-        return int(cur.lastrowid)
+    return ids
 
 
 def manual_job_claim(job_id: int):
@@ -8051,6 +8055,12 @@ def processing_job_finish(file_id: str, outcome: str, error=None, retry_after=No
         finish(conn, file_id, outcome, error, retry_after=retry_after)
         from app.core.queue_changes import finish_processing
         finish_processing(conn,file_id,outcome,error,retry_after=retry_after)
+        # "processing" is transient, never a durable result of a paused job.
+        asset = conn.execute('SELECT queue_table,queue_id FROM file_assets WHERE id=?', (file_id,)).fetchone()
+        if asset and asset[0] in ('processed_files', 'processed_movies'):
+            status = 'error' if outcome in ('error', 'failed') else 'pending'
+            conn.execute(f"UPDATE {asset[0]} SET status=? WHERE id=? AND status='processing'",
+                         (status, asset[1]))
         conn.commit()
 
 

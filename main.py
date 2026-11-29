@@ -8701,7 +8701,7 @@ def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> d
         # filed through, cross-reference each DB's scene id and clear.
         if ph_hex:
             db.wanted_mark_acquired_by_phash(ph_hex)
-            _wanted_cross_reference_by_phash(ph_hex)
+            _queue_wanted_cross_reference(ph_hex)
     except Exception:
         pass
 
@@ -35731,7 +35731,7 @@ async def library_favourite_lookup_batch(payload: dict):
 
 
 @app.post("/api/file/manual/bulk-folder")
-async def file_manual_bulk_folder(payload: dict):
+def file_manual_bulk_folder(payload: dict):
     """Bulk-file every selected file under one library folder using
     the folder name as the studio (if it matches a studio favourite)
     or the primary performer (otherwise).
@@ -35803,23 +35803,29 @@ async def file_manual_bulk_folder(payload: dict):
             status_code=400,
         )
 
-    positions: list[dict] = []
+    # Bind before opening the batch transaction; workers cannot claim a
+    # partially submitted batch. Refill only once after the commit.
+    from app.core.manual_identity import bind_payload
+    jobs = []
     for entry in prepared:
-        payload = {
-            "filename":   entry["filename"],
-            "folder":     folder,
-            "kind":       kind,
-            "title":      entry["title"],
-            "date":       entry["date"],
-            "performers": entry["performers"],
-        }
-        pos = _manual_action_enqueue_persistent(
-            job_type="bulk_folder",
-            label=entry["filename"],
-            payload=payload,
-            display_name=folder,
-        )
-        positions.append({"filename": entry["filename"], "queued_position": pos})
+        bound = bind_payload({
+            **entry,
+            "folder": folder,
+            "kind": kind,
+        })
+        jobs.append(("bulk_folder", entry["filename"], folder, bound))
+    try:
+        db.manual_jobs_create(jobs)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=409)
+    with db.get_conn() as conn:
+        pending = int(conn.execute(
+            "SELECT COUNT(*) FROM manual_queue_jobs WHERE status IN ('pending','running')"
+        ).fetchone()[0])
+    _manual_action_rehydrate()
+    positions = [{"filename": entry["filename"],
+                  "queued_position": max(1, pending - len(prepared) + i + 1)}
+                 for i, entry in enumerate(prepared)]
 
     return {
         "queued": len(positions),
@@ -46359,6 +46365,28 @@ _wanted_reconcile_last_ts = 0.0
 _WANTED_RECONCILE_LIST_MIN_INTERVAL_S = 45
 
 
+def _queue_wanted_cross_reference(phash_hex: str) -> None:
+    # Optional network housekeeping must never hold the filing worker.
+    if not any(row['kind'] == 'scene' for row in db.wanted_active_external_ids()):
+        return
+    with db.get_conn() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS wanted_pending_phashes (phash TEXT PRIMARY KEY)")
+        conn.execute("INSERT OR IGNORE INTO wanted_pending_phashes VALUES (?)", (phash_hex,))
+
+
+def _drain_wanted_cross_references() -> None:
+    # Durable backlog, bounded per scheduled pass; no thread per filed video.
+    with db.get_conn() as conn:
+        conn.execute("CREATE TABLE IF NOT EXISTS wanted_pending_phashes (phash TEXT PRIMARY KEY)")
+        hashes = [row[0] for row in conn.execute(
+            "SELECT phash FROM wanted_pending_phashes ORDER BY rowid LIMIT 8")]
+    for phash in hashes:
+        if not _wanted_cross_reference_by_phash(phash):
+            break  # Leave this and subsequent items for the next pass.
+        with db.get_conn() as conn:
+            conn.execute("DELETE FROM wanted_pending_phashes WHERE phash=?", (phash,))
+
+
 def _wanted_library_reconcile_job() -> None:
     """Periodic pass: clear wanted rows that already exist in the
     library — the id/exact-phash reconcile plus the predicted-path
@@ -46379,8 +46407,13 @@ def _wanted_library_reconcile_job() -> None:
     except Exception as e:
         emit(f"WANTED reconcile (path) error: {e}")
 
+    try:
+        _drain_wanted_cross_references()
+    except Exception as e:
+        emit(f"WANTED cross-reference deferred: {e}")
 
-def _wanted_cross_reference_by_phash(phash_hex: str) -> None:
+
+def _wanted_cross_reference_by_phash(phash_hex: str) -> bool:
     """Query StashDB / TPDB / FansDB for matches on ``phash_hex`` and
     clear any wanted row whose (kind, source, external_id) tuple matches
     one of the returned scene ids. This covers the case where a scene
@@ -46389,7 +46422,12 @@ def _wanted_cross_reference_by_phash(phash_hex: str) -> None:
     though the library now has the file."""
     ph = (phash_hex or "").strip()
     if not ph:
-        return
+        return True
+    sources = {row["source"].lower() for row in db.wanted_active_external_ids()
+               if row["kind"] == "scene"}
+    if not sources:
+        return True
+    complete = True
     keys = get_api_keys()
     probes = [
         ("stashdb", STASHDB_ENDPOINT, keys["stashdb"], STASHDB_QUERY, "scene"),
@@ -46397,11 +46435,12 @@ def _wanted_cross_reference_by_phash(phash_hex: str) -> None:
         ("fansdb",  FANSDB_ENDPOINT,  keys["fansdb"],  STASHDB_QUERY, "scene"),
     ]
     for source_key, endpoint, key, gql, qtype in probes:
-        if not key:
+        if not key or source_key not in sources:
             continue
         try:
             matches = query_stashbox(ph, endpoint, key, gql, qtype)
         except Exception:
+            complete = False
             continue
         for m in matches or []:
             sid = (m or {}).get("id") or ""
@@ -46411,7 +46450,9 @@ def _wanted_cross_reference_by_phash(phash_hex: str) -> None:
                 db.wanted_mark_acquired("scene", source_key, str(sid))
                 db.wanted_set_phash("scene", source_key, str(sid), ph)
             except Exception:
-                pass
+                complete = False
+
+    return complete
 
 
 def _wanted_build_source_url(kind: str, source: str, external_id: str) -> str:
