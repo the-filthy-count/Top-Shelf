@@ -1065,6 +1065,7 @@
     border-color: rgba(var(--brand-accent-rgb), 0.85);
     color: var(--text);
   }
+  #queueList .btn-run-file > .fa-play { color: #22c55e; }
   .queue-section .btn-run-file:active { transform: scale(0.97); }
   .queue-section .btn-run-file:disabled { opacity: 0.3; cursor: not-allowed; }
   .queue-section .header-actions { display: flex; gap: 8px; align-items: center; flex: 1; }
@@ -1519,68 +1520,16 @@
     color: var(--dim);
     line-height: 1.45;
   }
-  .movie-srch-list { display: flex; flex-direction: column; gap: 6px; }
-  .movie-srch-empty {
-    padding: 12px 10px;
-    font-size: var(--text-small);
-    color: var(--dim);
-    text-align: center;
-  }
-  .movie-srch-row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    transition: background 0.12s, border-color 0.12s;
-  }
-  .movie-srch-row:hover {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(var(--brand-purple-rgb), 0.22);
-  }
-  .movie-srch-row__thumb {
-    flex-shrink: 0;
-    width: 44px;
-    aspect-ratio: 2 / 3;
-    border-radius: 5px;
-    overflow: hidden;
-    background: var(--raised);
-    border: 1px solid rgba(255, 255, 255, 0.08);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  .movie-srch-row__thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-  .movie-srch-row__thumb img.is-broken { display: none; }
-  .movie-srch-thumb-ph {
-    font-size: var(--text-body);
-    color: var(--muted);
-    opacity: 0.7;
-  }
-  .movie-srch-row__body { flex: 1; min-width: 0; }
-  .movie-srch-row__title {
-    font-size: var(--text-body);
-    font-weight: 500;
-    color: var(--text);
-    line-height: 1.35;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .movie-srch-row__meta {
-    font-size: var(--text-small);
-    color: var(--dim);
-    margin-top: 2px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
+  .movie-srch-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(170px,1fr)); gap:24px 18px; align-items:start; }
+  .movie-srch-empty { grid-column:1/-1; padding:12px; color:var(--dim); text-align:center; }
+  .movie-srch-row { display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0; background:transparent; border:0; }
+  .movie-srch-row__thumb { display:block; width:100%; aspect-ratio:2/3; border-radius:10px; overflow:hidden; position:relative; background:var(--raised); }
+  .movie-srch-row__thumb:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+  .movie-srch-row__thumb img { display:block; width:100%; height:100%; object-fit:cover; }
+  .movie-srch-row__body { width:100%; min-width:0; text-align:center; }
+  .movie-srch-row__title { font-size:var(--text-body); color:var(--text); line-height:1.35; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .movie-srch-row__meta { font-size:var(--text-small); color:var(--dim); margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  @media(max-width:480px) { .movie-srch-list { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px 12px; } }
   .movie-srch-pick {
     flex-shrink: 0;
     display: inline-flex;
@@ -4329,7 +4278,7 @@
 <link rel="stylesheet" href="/static/queue-history.css?v=20261103">
 <script defer src="/static/queue-history.js?v=20261127-loading-animation"></script>
 <script defer src="/static/queue-changes.js?v=1"></script>
-<script defer src="/static/queue.js?v=20261128-manual-titles"></script>
+<script defer src="/static/queue.js?v=20261129-movie-posters"></script>
 
 <!-- Queue duplicates modal — same phash grouping / keeper rules as Library Health. -->
 <style>

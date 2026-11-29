@@ -318,7 +318,7 @@
     const total = Math.max(0, Number(data?.pipeline_total) || 0);
     const done = Math.min(total, Math.max(0, Number(data?.pipeline_done) || 0));
     const waits = running ? (data?.provider_waits || []) : [];
-    const title = locked ? 'Locked' : !running ? '' : offline ? 'Reconnecting' : waits.length ? 'Locked' : 'Matching';
+    const title = locked ? 'Cooldown' : !running ? '' : offline ? 'Reconnecting' : waits.length ? 'Cooldown' : 'Matching';
     const detail = [];
     let folder = '';
     if (running && data.current_file) {
@@ -348,10 +348,10 @@
     folder.title = view.folder;
     document.getElementById('queueActivityCount').textContent = view.count;
     const stateIcon = document.getElementById('queueActivityState');
-    const locked = view.title === 'Locked';
+    const locked = view.title === 'Cooldown';
     const paused = view.title === 'Reconnecting';
     stateIcon.className = 'fa-solid fa-' + (locked ? 'lock' : paused ? 'pause' : 'play');
-    stateIcon.setAttribute('aria-label', locked ? 'Locked' : paused ? 'Paused' : 'Running');
+    stateIcon.setAttribute('aria-label', locked ? 'Cooldown' : paused ? 'Paused' : 'Running');
     panel.title = view.tooltip;
     const progress = document.getElementById('queueActivityProgress');
     progress.style.width = (view.percent || 0) + '%';
@@ -5199,19 +5199,31 @@
       + '</button>';
   }
 
+  function _movieSrchResultUrl(key, id) {
+    const bases = {tmdb: 'https://www.themoviedb.org/movie/',
+      tpdb: 'https://theporndb.net/movies/', javstash: 'https://javstash.org/scenes/'};
+    if (key !== 'iafd') return bases[key] && id ? bases[key] + encodeURIComponent(String(id)) : '';
+    try {
+      const url = new URL(String(id));
+      return url.protocol === 'https:' && /(^|\.)iafd\.com$/i.test(url.hostname) ? url.href : '';
+    } catch (_) { return ''; }
+  }
+
   function _movieSrchRow(key, item, sel) {
-    const poster = item.poster
-      ? '<img src="' + esc(item.poster) + '" alt="" loading="lazy" onerror="this.classList.add(\'is-broken\')">'
-      : '<span class="movie-srch-thumb-ph"><i class="ts-icon-movies" aria-hidden="true"></i></span>';
+    const source = _MOVIE_SRCH_SRC[key];
+    const href = _movieSrchResultUrl(key, item.id);
+    const poster = '<img src="' + esc(item.poster || '/static/img/poster.webp')
+      + '" alt="' + esc(item.title || 'Movie poster') + '" loading="lazy" referrerpolicy="no-referrer"'
+      + ' onerror="this.onerror=null;this.src=\'/static/img/poster.webp\'"'
+      + ' onload="typeof tsApplyMovieCoverSplit===\'function\'&&tsApplyMovieCoverSplit(this,\'solo\')">';
+    const visual = href
+      ? '<a class="movie-srch-row__thumb" href="' + esc(href) + '" target="_blank" rel="noopener noreferrer" title="Open on ' + esc(source.label) + '">' + poster + '</a>'
+      : '<div class="movie-srch-row__thumb">' + poster + '</div>';
     const meta = item.meta ? '<div class="movie-srch-row__meta">' + item.meta + '</div>' : '';
-    return '<div class="movie-srch-row">'
-      + '<div class="movie-srch-row__thumb">' + poster + '</div>'
+    return '<div class="movie-srch-row">' + visual
       + '<div class="movie-srch-row__body">'
-      + '<div class="movie-srch-row__title">' + esc(item.title || '') + '</div>'
-      + meta
-      + '</div>'
-      + _movieSrchPickBtn(key, item.id, sel)
-      + '</div>';
+      + '<div class="movie-srch-row__title" title="' + esc(item.title || '') + '">' + esc(item.title || '') + '</div>'
+      + meta + '</div>' + _movieSrchPickBtn(key, item.id, sel) + '</div>';
   }
 
   function closeMovieSearchPanel() {
