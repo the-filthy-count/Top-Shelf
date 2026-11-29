@@ -5241,6 +5241,10 @@
   }
   function clearMovieSearchPick() { closeMovieSearchPanel(); }
 
+  function _movieSearchQuery(value) {
+    return String(value || '').replace(/\s*[\[(._-]*ts[-_]([a-f0-9]{8})[\])._-]*\s*/gi, ' ').replace(/\s+/g, ' ').trim();
+  }
+
   async function openMovieManualSearch(filename, action = {}) {
     _qSelectedMovieFile = filename;
     _qSelectedMovieId = action.file_id || (window._queueFiles || []).find(f => f.filename === filename)?.file_id || null;
@@ -5254,7 +5258,7 @@
       const idx = window._queueFiles.findIndex(f => f.filename === filename);
       if (idx !== -1) document.getElementById('qi-' + idx)?.classList.add('active');
     }
-    const stem = filename.replace(/\.[^.]+$/, '').replace(/[._]/g, ' ');
+    const stem = _movieSearchQuery(filename.replace(/\.[^.]+$/, '')).replace(/[._]/g, ' ');
     document.getElementById('movieSrchQ').value = stem;
     document.getElementById('movieSrchYear').value = '';
     const y = filename.match(/\b(19\d{2}|20\d{2})\b/);
@@ -5269,7 +5273,8 @@
   }
 
   async function runMovieSearch() {
-    const q = document.getElementById('movieSrchQ').value.trim();
+    const q = _movieSearchQuery(document.getElementById('movieSrchQ').value);
+    document.getElementById('movieSrchQ').value = q;
     const year = document.getElementById('movieSrchYear').value.trim();
     const el = document.getElementById('movieSearchResults');
     if (!q) { el.innerHTML = '<div class="empty">Enter a title</div>'; return; }

@@ -34421,6 +34421,7 @@ async def downloads_page():
 
 @app.get("/api/movies/search")
 async def movies_search(q: str = "", year: str = "", page: int = 1):
+    q = _strip_ts_uid(q)[0].strip()
     try:
         base_params = {}
         if q.strip():
@@ -35281,6 +35282,7 @@ def movies_queue():
 @app.get("/api/movies/tmdb-search")
 async def movies_tmdb_search(q: str = "", year: str = ""):
     """TMDB movie search (for queue manual pick)."""
+    q = _strip_ts_uid(q)[0].strip()
     try:
         if not (db.get_settings().get("api_key_tmdb") or "").strip():
             return {"results": [], "error": "TMDB API key not configured"}

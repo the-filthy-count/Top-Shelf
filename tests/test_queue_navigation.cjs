@@ -119,3 +119,10 @@ test('root files use Unsorted and nested paths show only their immediate folder'
   assert.equal(activity({running:true,current_file:'video.mp4',pipeline_done:3,pipeline_total:9}).detail, 'Unsorted · 3 of 9');
   assert.equal(activity({running:true,current_file:'Vices/Example/video.mp4',pipeline_done:3,pipeline_total:9}).detail, 'Example · 3 of 9');
 });
+
+test('movie queries remove internal references but preserve title brackets', () => {
+  const ctx = {}; vm.createContext(ctx); vm.runInContext(extract('_movieSearchQuery'), ctx);
+  assert.equal(ctx._movieSearchQuery('Example 5 [ts-94d8d041]'), 'Example 5');
+  assert.equal(ctx._movieSearchQuery('Example [Part 2] [TS-94D8D041]'), 'Example [Part 2]');
+  assert.equal(ctx._movieSearchQuery('Example (2025)'), 'Example (2025)');
+});
