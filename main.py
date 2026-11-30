@@ -41714,38 +41714,13 @@ def get_scenes_recent_cached_or_compute(
                     #     stamps a studio-logo watermark. Avoid.
                     #   • `image` is the original studio CDN (often
                     #     hotlink-protected); used as a last resort.
-                    thumb = ""
-                    bg = s.get("background") or {}
-                    if isinstance(bg, dict):
-                        thumb = (
-                            bg.get("medium")
-                            or bg.get("large")
-                            or bg.get("full")
-                            or bg.get("small")
-                            or bg.get("url")
-                            or ""
-                        )
-                    if not thumb:
-                        thumb = s.get("image") or s.get("poster") or s.get("poster_image") or ""
-                    if not thumb:
-                        posters = s.get("posters") or []
-                        if posters:
-                            if isinstance(posters[0], str):
-                                thumb = posters[0]
-                            else:
-                                p0 = posters[0] or {}
-                                thumb = (
-                                    p0.get("large")
-                                    or p0.get("full")
-                                    or p0.get("url")
-                                    or p0.get("medium")
-                                    or ""
-                                )
+                    from app.integrations.tpdb_images import scene_image
+                    thumb = scene_image(s)
                     perf_names = []
                     seen_pn: set[str] = set()
                     for p in s.get("performers") or s.get("credits") or []:
                         if isinstance(p, dict):
-                            pn = (p.get("name") or p.get("parent", {}).get("name") or "").strip()
+                            pn = (p.get("name") or (p.get("parent") or {}).get("name") or "").strip()
                             if pn:
                                 k = pn.lower()
                                 if k not in seen_pn:
@@ -42649,7 +42624,7 @@ def _fetch_performer_scenes(name: str, headers: dict) -> list[dict]:
             seen_sc: set[str] = set()
             for p in sc.get("performers") or sc.get("credits") or []:
                 if isinstance(p, dict):
-                    pn = (p.get("name") or p.get("parent", {}).get("name") or "").strip()
+                    pn = (p.get("name") or (p.get("parent") or {}).get("name") or "").strip()
                     if not pn:
                         continue
                     key = pn.lower()
@@ -42690,7 +42665,7 @@ def _tpdb_scene_rows_from_api_payload(scenes_data: list, *, label: str, slice_n:
         seen_sc2: set[str] = set()
         for p in sc.get("performers") or sc.get("credits") or []:
             if isinstance(p, dict):
-                pn = (p.get("name") or p.get("parent", {}).get("name") or "").strip()
+                pn = (p.get("name") or (p.get("parent") or {}).get("name") or "").strip()
                 if not pn:
                     continue
                 key = pn.lower()
@@ -43301,7 +43276,7 @@ def _tpdb_scene_payload_to_feed_card(s_item: dict, source: str = "tpdb") -> dict
     perf_names = []
     for p in s_item.get("performers") or s_item.get("credits") or []:
         if isinstance(p, dict):
-            n = (p.get("name") or p.get("parent", {}).get("name") or "").strip()
+            n = (p.get("name") or (p.get("parent") or {}).get("name") or "").strip()
             if n:
                 perf_names.append(n)
         elif isinstance(p, str) and p.strip():
@@ -47233,11 +47208,14 @@ def prowlarr_search_endpoint(
         ]
     try:
         studio_idx, perf_idx = db._build_library_match_indexes()
+        from app.core.release_match_index import build_matcher
+        match_release = build_matcher(studio_idx, perf_idx, db._tokenize_for_match,
+                                      db._normalize_release_for_match, db._library_guess_from_release_name)
         for r in merged:
             title = (r.get("title") or "").strip()
             if not title:
                 continue
-            m = db._library_guess_from_release_name(title, studio_idx, perf_idx)
+            m = match_release(title)
             r["match"] = {
                 "studio": m.get("studio"),
                 "performers": (m.get("performers") or [])[:3],
