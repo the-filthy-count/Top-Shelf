@@ -678,7 +678,7 @@
       let r = await createRequest();
       let d = await r.json();
       if (r.status === 409 && d.name_conflict) {
-        if (!window.confirm(d.error)) return;
+        if (!await window.tsConfirm(d.error, {title: 'Name already in library', confirm: 'Add different performer'})) return;
         r = await createRequest(true);
         d = await r.json();
       }

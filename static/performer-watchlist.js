@@ -24,7 +24,7 @@
     const response = await fetch('/api/performer-watchlist'+path, {method,signal:AbortSignal.timeout(30000),headers:{'Content-Type':'application/json'},body:body ? JSON.stringify(body):undefined});
     const result = await response.json();
     if (!response.ok) {
-      if (response.status === 409 && result.detail?.name_conflict && !body?.confirm_same_name && confirm(result.detail.message)) {
+      if (response.status === 409 && result.detail?.name_conflict && !body?.confirm_same_name && await window.tsConfirm(result.detail.message, {title:'Name already in library',confirm:'Add different performer'})) {
         return api(path, method, {...body, confirm_same_name:true});
       }
       throw Error(result.detail?.message || result.detail || result.error || ('Watchlist request failed (HTTP ' + response.status + ')'));

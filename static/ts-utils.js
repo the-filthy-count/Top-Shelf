@@ -2853,7 +2853,7 @@ window.tsConfirm = function (message, opts) {
     };
     var overlay = document.createElement('div');
     overlay.className = 'modal-overlay open ts-confirm-overlay';
-    overlay.style.zIndex = '1900';
+    overlay.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:24px;z-index:1900';
     var destructive = !!opts.destructive;
     var confirmBg = destructive
       ? 'rgba(239,68,68,0.32)' : 'rgba(var(--brand-purple-rgb),0.4)';

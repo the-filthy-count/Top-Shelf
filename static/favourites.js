@@ -1101,7 +1101,7 @@
         data-name="${esc(x.name)}"
         data-image="${esc(x.image || '')}"
         onclick="pickSearch(this)">
-        <div class="sr-item__thumb">${thumbInner}</div>
+        <div class="sr-item__thumb">${thumbInner}${_favSearchMatchLibraryRow(x, _searchKind) || _favSearchNameInLibrary(x, _searchKind) ? '<span class="fav-search-tile-badge" title="Name or linked profile already in library"><i class="fa-solid fa-bookmark"></i></span>' : ''}</div>
         <div class="sr-item__body">
           ${srcBadge}
           <div class="sr-name">${_hl(x.name)}${yearBit}</div>
@@ -1270,7 +1270,7 @@
         data-name="${esc(x.name)}"
         data-image="${esc(x.image || '')}"
         onclick="pickSearch(this)">
-        <div class="sr-item__thumb">${thumbInner}</div>
+        <div class="sr-item__thumb">${thumbInner}${_favSearchMatchLibraryRow(x, _searchKind) || _favSearchNameInLibrary(x, _searchKind) ? '<span class="fav-search-tile-badge" title="Name or linked profile already in library"><i class="fa-solid fa-bookmark"></i></span>' : ''}</div>
         <div class="sr-item__body">
           ${srcBadge}
           <div class="sr-name">${_hl(x.name)}</div>
@@ -2845,6 +2845,16 @@
   // Find a loaded library row linked to this exact source profile ID. Used to mark "already in library"
   // on result tiles and to route clicks through the existing popups by
   // libraryRowId instead of stashId.
+  // A name collision is useful warning, but is not proof of the same identity.
+  function _favSearchNameInLibrary(hit, type) {
+    const rows = type === 'studio' ? (_rowsStudio || []) : type === 'movie' ? (_rowsMovie || []) : (_rowsPerf || []);
+    const key = value => String(value || '').normalize('NFKC').trim().toLocaleLowerCase();
+    const name = key(hit.name || hit.title);
+    if (!name) return false;
+    return rows.some(row => [row.folder_name, row.match_tpdb_name, row.match_stashdb_name,
+      row.match_fansdb_name, row.match_javstash_name, row.match_tmdb_name].some(value => key(value) === name));
+  }
+
   function _favSearchMatchLibraryRow(hit, type) {
     const list = type === 'studio' ? (_rowsStudio || [])
                : type === 'movie'  ? (_rowsMovie  || [])
@@ -2979,8 +2989,10 @@
       const posterSrc = image || fallback;
       const imgErr = image ? `this.onerror=null;this.src='${fallback}'` : '';
       const errAttr = imgErr ? ` onerror="${imgErr}"` : '';
-      const heartIcon = inLib
-        ? '<span class="fav-search-tile-badge" title="Already in library" aria-label="In library"><i class="fa-solid fa-bookmark"></i></span>'
+      const nameInLib = !inLib && _favSearchNameInLibrary(hit, type);
+      const badgeTitle = inLib ? 'Already in library' : 'This name already exists in the library; profile identity is not linked';
+      const heartIcon = inLib || nameInLib
+        ? `<span class="fav-search-tile-badge" title="${esc(badgeTitle)}" aria-label="${esc(badgeTitle)}"><i class="fa-${inLib ? 'solid' : 'regular'} fa-bookmark"></i></span>`
         : '';
       // Map source-DB names → logo files (same icons used everywhere
       // else: queue Scene Search, scenes feed source toggle, etc.).
