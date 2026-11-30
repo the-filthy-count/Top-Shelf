@@ -29356,6 +29356,7 @@ def _build_favourites_snapshot(kind: str | None = None) -> dict:
             "id": -1 - idx,  # stable negative id — no collision with real favourites.id
             "kind": "vice",
             "vice_id": vice.get("id"),
+            "vice_name": name,
             "folder_name": folder_name,
             "folder_path": folder_path,
             "root_label": "Vices",

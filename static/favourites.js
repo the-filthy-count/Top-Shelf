@@ -3435,17 +3435,24 @@
       _replaceTileInDom(id);
     }
     try {
-      const r = await fetch('/api/favourites/lock', {
+      const r = await fetch(row?.kind === 'vice' ? '/api/vices/lock' : '/api/favourites/lock', {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, matches_locked: !!locked }),
+        body: JSON.stringify(row?.kind === 'vice'
+          ? {name: row.vice_name || row.folder_name, locked: !!locked}
+          : {id, matches_locked: !!locked}),
       });
-      if (!r.ok) throw new Error('Lock toggle failed');
+      const result = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(result.error || 'Lock toggle failed');
+      if (row?.kind === 'vice') row.locked = !!locked;
       document.dispatchEvent(new CustomEvent('library-row-updated', {detail:{rowId:id, kind:row && row.kind}}));
       // Entity panel mirrors the lock state in its own chrome — repaint
       // it without touching the grid.
-      if (_entityPanelRowId === id) openEntityDetail(id);
+      if (_entityPanelRowId === id) {
+        if (row?.kind === 'vice') openViceDetail(id);
+        else openEntityDetail(id);
+      }
     } catch (e) {
       if (row && prev !== null) { row.matches_locked = prev; _replaceTileInDom(id); }
       if (window.toast) window.toast(e.message || 'Lock toggle failed');
