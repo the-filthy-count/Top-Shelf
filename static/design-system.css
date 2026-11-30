@@ -612,3 +612,11 @@ html[data-theme] body #queueList .queue-retry-btn {
   border-radius: var(--control-radius) !important;
 }
 }
+
+@layer canonical-controls {
+/* Search tiles sit flush with a scrolling grid: keep the focus ring inside
+   the tile so the scroll viewport cannot clip its left and bottom edges. */
+html[data-theme] body .fav-cell.watch-search-prompt:focus-visible {
+  outline-offset: -2px !important;
+}
+}
