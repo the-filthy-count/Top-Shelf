@@ -2879,7 +2879,7 @@
     const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
     let unit = 0;
     while (bytes >= 1024 && unit < units.length - 1) { bytes /= 1024; unit++; }
-    return {value: Number(bytes.toFixed(unit ? 1 : 0)), unit: units[unit]};
+    return {value: Math.round(bytes), unit: units[unit]};
   }
 
   function _applySceneQueuePayload(d, preserveView) {

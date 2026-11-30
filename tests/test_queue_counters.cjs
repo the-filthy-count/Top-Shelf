@@ -60,5 +60,6 @@ test('review is separate from errors and pending work',()=>{
  assert.equal(counts.total,5);assert.equal(counts.size_bytes,1500);
  assert.equal(ctx._queueDiskSize(1024**4).unit,'TB');
  assert.equal(ctx._queueDiskSize(1024**4).value,1);
+ assert.equal(ctx._queueDiskSize(292.7 * 1024**3).value,293);
  assert.equal(ctx._tallyQueueFiles([{size_mb:1}]).size_bytes,1024**2);
 });
