@@ -121,7 +121,7 @@
     --counter-value-size: clamp(42px, calc(5 * var(--ts-unit-vw, 1vw)), 62px);
     --counter-label-size: var(--text-small);
   }
-  .queue-stats-bar { display: grid; grid-template-columns: repeat(8, 1fr); gap: 12px; padding: 14px 18px 0; }
+  .queue-stats-bar { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; padding: 14px 18px 0; }
   .queue-section .stat-card.stat-total .stat-value { color: var(--skyfont-color, var(--text)); }
   .queue-section .stat-card { background: var(--glass-stat-bg); border: 1px solid var(--glass-border); border-radius: 10px; padding: 14px 12px; backdrop-filter: blur(var(--glass-blur)); -webkit-backdrop-filter: blur(var(--glass-blur)); display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 90px; box-shadow: var(--glass-inset), var(--glass-shadow); text-decoration: none; container-type: inline-size; transition: border-color 120ms ease, background 120ms ease; }
   .queue-section .stat-card[onclick]:hover { border-color: rgba(var(--brand-purple-rgb),0.45); background: linear-gradient(160deg, rgba(var(--brand-purple-rgb),0.12) 0%, rgba(var(--brand-purple-rgb),0.06) 100%); }
@@ -3470,7 +3470,7 @@
   #qManualExtras #mThumbFrame { flex-shrink: 0; }
 
 @media (max-width: 900px) {
-  .queue-stats-bar > .stat-card:not(#statCardTotal):not(#statCardSuggested) { display: none !important; }
+  .queue-stats-bar > .stat-card:not(#statCardTotal):not(#statCardDiskSize):not(#statCardErrors):not(#statCardReview):not(#statCardSuggested) { display: none !important; }
   .queue-stats-bar { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
 
@@ -3738,6 +3738,10 @@
           <span class="stat-value sky-counter" id="statTotal">     0</span>
           <span class="stat-label">Total</span>
         </div>
+        <div class="stat-card" id="statCardDiskSize" title="Total size of inbox videos across all tabs">
+          <span class="stat-value sky-counter" id="statDiskSize">—</span>
+          <span class="stat-label" id="statDiskSizeLabel">Disk usage</span>
+        </div>
         <div class="stat-card stat-tab" id="statCardJav" style="cursor:pointer" onclick="setQueueMode('jav')" title="JAV queue">
           <span class="stat-value sky-counter" id="statJav">     0</span>
           <span class="stat-label">JAV</span>
@@ -3754,9 +3758,13 @@
           <span class="stat-value sky-counter" id="statVices">     0</span>
           <span class="stat-label">Vices</span>
         </div>
-        <div class="stat-card stat-errors" id="statCardErrors" style="cursor:pointer" onclick="filterQueueByStatus('error|no_dir')" title="Errors + No directory (current tab)">
+        <div class="stat-card stat-errors" id="statCardErrors" style="cursor:pointer" onclick="filterQueueByStatus('error')" title="Processing errors, broken or malformed files (current tab)">
           <span class="stat-value sky-counter" id="statErrors">     0</span>
           <span class="stat-label">Errors</span>
+        </div>
+        <div class="stat-card" id="statCardReview" style="cursor:pointer" onclick="filterQueueByStatus('review')" title="Needs manual matching or a filing destination (current tab)">
+          <span class="stat-value sky-counter" id="statReview">0</span>
+          <span class="stat-label">Review</span>
         </div>
         <div class="stat-card stat-suggested" id="statCardSuggested" style="cursor:pointer" onclick="openSuggestionsModal()" title="Suggestions">
           <span class="stat-value sky-counter" id="statSuggested">     0</span>
@@ -4278,7 +4286,7 @@
 <link rel="stylesheet" href="/static/queue-history.css?v=20261103">
 <script defer src="/static/queue-history.js?v=20261127-loading-animation"></script>
 <script defer src="/static/queue-changes.js?v=1"></script>
-<script defer src="/static/queue.js?v=20261129-suggestions-load"></script>
+<script defer src="/static/queue.js?v=20261130-review-disk"></script>
 
 <!-- Queue duplicates modal — same phash grouping / keeper rules as Library Health. -->
 <style>

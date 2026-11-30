@@ -34,7 +34,7 @@ test('Total clears folder and secondary filters',()=>{
   assert.equal(ctx._queueCurrentFolder,'');assert.equal(ctx._queueMatchedOnly,false);assert.equal(ctx._queueVicesOnly,false);
 });
 test('Errors remains in Movies',()=>{
-  const {ctx}=setup();ctx.filterQueueByStatus('error|no_dir');assert.equal(ctx.queueMode,'movies');
+  const {ctx}=setup();ctx.filterQueueByStatus('error');assert.equal(ctx.queueMode,'movies');
   assert.equal(ctx._queueErrorsOnly,true);assert.equal(ctx._queueCurrentFolder,'');
 });
 test('late Movies response cannot overwrite newly selected Scenes',async()=>{
@@ -44,4 +44,21 @@ test('late Movies response cannot overwrite newly selected Scenes',async()=>{
   const pending=ctx.loadMovieQueue({});ctx.setQueueMode('scenes');
   resolve({json:async()=>({files:[]})});await pending;
   assert.equal(ctx.queueMode,'scenes');
+});
+
+test('review is separate from errors and pending work',()=>{
+ const ctx={};vm.createContext(ctx);
+ vm.runInContext(['_queueCounterStatus','_tallyQueueFiles','_queueDiskSize'].map(extract).join('\n'),ctx);
+ const counts=ctx._tallyQueueFiles([
+  {prev_status:'error',size_bytes:100},
+  {prev_status:'no_dir',size_bytes:200},
+  {prev_status:'unmatched',size_bytes:300},
+  {prev_status:'pending',size_bytes:400},
+  {prev_status:'processing',size_bytes:500},
+ ]);
+ assert.equal(counts.error,1);assert.equal(counts.review,2);
+ assert.equal(counts.total,5);assert.equal(counts.size_bytes,1500);
+ assert.equal(ctx._queueDiskSize(1024**4).unit,'TB');
+ assert.equal(ctx._queueDiskSize(1024**4).value,1);
+ assert.equal(ctx._tallyQueueFiles([{size_mb:1}]).size_bytes,1024**2);
 });

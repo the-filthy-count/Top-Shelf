@@ -1060,8 +1060,8 @@
     _queueErrorsOnly = !_queueErrorsOnly;
     //: Keep the status-filter in step so the Errors stat-card and the
     //: filter chip reflect the same state as this toggle. Matches the
-    //: Errors tile: error + no_dir combined.
-    _queueStatusFilter = _queueErrorsOnly ? 'error|no_dir' : '';
+    //: Errors tile: processing failures only.
+    _queueStatusFilter = _queueErrorsOnly ? 'error' : '';
     const btn = document.getElementById('btnQueueErrorsOnly');
     if (btn) {
       btn.classList.toggle('is-active', _queueErrorsOnly);
@@ -1187,7 +1187,7 @@
       files.forEach((f, i) => {
         if (!f.match_guess) return;
         if (String(f.match_studio || '').trim() !== target) return;
-        if (statusSet && !statusSet.includes(f.prev_status || '')) return;
+        if (statusSet && !statusSet.includes(_queueCounterStatus(f))) return;
         if (_queueMatchedOnly) {
           const src = (f.match_source || '').trim();
           const ext = (f.match_external_id || '').trim();
@@ -1209,7 +1209,7 @@
       // matched-only, vices-only, errors-only, text search) or the
       // movies tab drops the tree so the user sees a global list.
       files.forEach((f, i) => {
-        if (statusSet && !statusSet.includes(f.prev_status || '')) return;
+        if (statusSet && !statusSet.includes(_queueCounterStatus(f))) return;
         if (_queueMatchedOnly) {
           const src = (f.match_source || '').trim();
           const ext = (f.match_external_id || '').trim();
@@ -1396,10 +1396,9 @@
     _queueStatusFilter = next;
     //: Keep the Errors toggle button in sync whenever the status
     //: filter is set or cleared from elsewhere (stat-card click, chip
-    //: close, etc). Treat the combined 'error|no_dir' set — the Errors
-    //: tile's filter — as the errors-only pressed state.
+    //: close, etc). Review never activates the Errors toggle.
     const nextSet = next ? next.split('|') : [];
-    _queueErrorsOnly = nextSet.includes('error') && (nextSet.length === 1 || (nextSet.length === 2 && nextSet.includes('no_dir')));
+    _queueErrorsOnly = nextSet.length === 1 && nextSet[0] === 'error';
     const errBtn = document.getElementById('btnQueueErrorsOnly');
     if (errBtn) {
       errBtn.classList.toggle('is-active', _queueErrorsOnly);
@@ -1422,7 +1421,7 @@
     if (existing) existing.remove();
     const status = _queueStatusFilter;
     if (!status) return;
-    const label = status === 'no_dir' ? 'No Directory'
+    const label = status === 'review' ? 'Review' : status === 'no_dir' ? 'No Directory'
       : status === 'error'  ? 'Errors'
       : status === 'error|no_dir' ? 'Errors'
       : status;
@@ -1827,7 +1826,7 @@
     const savedPage = preserveView ? _queuePage : 0;
     const qc = document.getElementById('queueCount');
     if (qc) { qc.textContent = d.files?.length ? `-${d.files.length}-` : ''; qc.style.color = 'var(--text)'; }
-    window._movieQueueStatusCounts = d.status_counts || null;
+    window._movieQueueStatusCounts = Array.isArray(d.files) ? _tallyQueueFiles(d.files) : null;
     _paintQueueStats(_queueStatsPayload || {});
     _syncHeaderQueuePill(d.files?.length || 0);
     if (d.error) {
@@ -2860,6 +2859,29 @@
     }
   }
 
+  function _queueCounterStatus(file) {
+    const status = file.prev_status || 'untracked';
+    return file.review_required || ['no_dir', 'unmatched', 'review'].includes(status) ? 'review' : status;
+  }
+
+  function _tallyQueueFiles(files) {
+    const counts = {total: files.length, error: 0, review: 0, size_bytes: 0};
+    files.forEach(file => {
+      const status = _queueCounterStatus(file);
+      counts[status] = (counts[status] || 0) + 1;
+      const bytes = Number(file.size_bytes ?? (Number(file.size_mb || 0) * 1024 * 1024));
+      if (Number.isFinite(bytes) && bytes > 0) counts.size_bytes += bytes;
+    });
+    return counts;
+  }
+
+  function _queueDiskSize(bytes) {
+    const units = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'];
+    let unit = 0;
+    while (bytes >= 1024 && unit < units.length - 1) { bytes /= 1024; unit++; }
+    return {value: Number(bytes.toFixed(unit ? 1 : 0)), unit: units[unit]};
+  }
+
   function _applySceneQueuePayload(d, preserveView) {
     const savedScroll = preserveView ? window.scrollY : 0;
     const savedPage = preserveView ? _queuePage : 0;
@@ -2878,16 +2900,7 @@
     // Recompute per-scope status counts for the stat cards. `status_counts`
     // on the payload is the whole-list roll-up — split it so each tab's
     // Unmatched card reads only its own bucket.
-    const _tally = (arr) => {
-      const c = { total: arr.length, unmatched: 0, error: 0, no_dir: 0, pending: 0, untracked: 0, filed: 0 };
-      arr.forEach(f => {
-        const ps = f.prev_status;
-        if (ps === 'unmatched' || ps === 'error' || ps === 'no_dir' || ps === 'pending') c[ps] += 1;
-        else if (ps === 'filed') c.filed += 1;
-        else c.untracked += 1;
-      });
-      return c;
-    };
+    const _tally = _tallyQueueFiles;
     window._sceneQueueStatusCounts = _tally(sceneFiles);
     window._viceQueueStatusCounts  = _tally(viceFiles);
     window._javQueueStatusCounts   = _tally(javFiles);
@@ -2964,16 +2977,7 @@
           _sceneQueuePayload = d;
           const raw = Array.isArray(d.files) ? d.files : [];
           const _sc = (f) => (f.scope || 'scene');
-          const _tally = (arr) => {
-            const c = { total: arr.length, unmatched: 0, error: 0, no_dir: 0, pending: 0, untracked: 0, filed: 0 };
-            arr.forEach(f => {
-              const ps = f.prev_status;
-              if (ps === 'unmatched' || ps === 'error' || ps === 'no_dir' || ps === 'pending') c[ps] += 1;
-              else if (ps === 'filed') c.filed += 1;
-              else c.untracked += 1;
-            });
-            return c;
-          };
+          const _tally = _tallyQueueFiles;
           window._sceneQueueStatusCounts = _tally(raw.filter(f => { const s = _sc(f); return s !== 'vice' && s !== 'jav'; }));
           window._viceQueueStatusCounts  = _tally(raw.filter(f => _sc(f) === 'vice'));
           window._javQueueStatusCounts   = _tally(raw.filter(f => _sc(f) === 'jav'));
@@ -2986,7 +2990,7 @@
           const d = await _readQueuePayload('/api/movies/queue');
           if (mountGen !== _queueLoadGen) return;
           _movieQueuePayload = d;
-          window._movieQueueStatusCounts = d.status_counts || null;
+          window._movieQueueStatusCounts = Array.isArray(d.files) ? _tallyQueueFiles(d.files) : null;
         } catch (_) { /* silent */ }
       })());
     }
@@ -3326,21 +3330,26 @@
     // (first paint before any queue endpoint returns) → em-dash.
     const parts = [sceneTotal, movieTotal, viceTotal, javTotal].filter(v => v != null);
     setText('statTotal', parts.length ? parts.reduce((a, b) => a + b, 0) : '—');
-    // Errors folded into a single tile for the active tab (error + no_dir).
-    // Prefer the live queue payload so the tile stays in lockstep with
-    // the filter pill; the /api/stats aggregate is a first-paint fallback.
+    const allCounts = [sceneStatus, movieStatus, viceStatus, javStatus];
+    if (allCounts.every(c => c && Number.isFinite(c.size_bytes))) {
+      const size = _queueDiskSize(allCounts.reduce((sum, c) => sum + c.size_bytes, 0));
+      setText('statDiskSize', size.value);
+      setText('statDiskSizeLabel', 'Disk usage (' + size.unit + ')');
+    } else {
+      setText('statDiskSize', '—');
+    }
+    // Errors and review are disjoint, using the same classification as filters.
+    // Use live queue files so each count agrees with its filter.
     const activeStatus = (queueMode === 'movies' ? movieStatus
                         : queueMode === 'vices'  ? viceStatus
                         : queueMode === 'jav'    ? javStatus
                         :                          sceneStatus) || null;
     if (activeStatus) {
-      setText('statErrors', (activeStatus.error || 0) + (activeStatus.no_dir || 0));
-    } else if (data.scenes || data.movies || data.vices || data.jav) {
-      const activeStats = (queueMode === 'movies' ? (data.movies || {})
-                         : queueMode === 'vices'  ? (data.vices  || {})
-                         : queueMode === 'jav'    ? (data.jav    || {})
-                         :                          (data.scenes || {}));
-      setText('statErrors', (activeStats.errors || 0) + (activeStats.no_dir || 0));
+      setText('statErrors', activeStatus.error || 0);
+      setText('statReview', activeStatus.review || 0);
+    } else {
+      setText('statErrors', '—');
+      setText('statReview', '—');
     }
     // Filed + Suggested come from the /api/stats endpoints. Skip if
     // this call is queue-payload-only (data has no stats keys) so we
