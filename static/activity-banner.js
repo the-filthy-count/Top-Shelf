@@ -15,6 +15,7 @@
   var _clientAlerts = [];
   var _clientAlertSeq = 0;
   var _lastBannerData = null;
+  var _localDeletions = new Set();
 
   function clearDismissTimer(id) {
     var k = String(id);
@@ -519,6 +520,11 @@
     var dl = (data && data.downloads) || {};
     _sidebarFlushExpired();
     var cards = [];
+    var deleting = new Set([...(data?.deleting || []), ..._localDeletions]);
+    deleting.forEach(function (filename) {
+      cards.push(_sidebarNotifCardHtml({slot:'deleting:' + filename, label:'Deleting',
+        section:'queue', indeterminate:true, tooltip:'Deleting: ' + filename}));
+    });
 
     function _emit(slot, opts) {
       opts.taskState = opts.taskState || 'running';
@@ -1204,6 +1210,15 @@
 
   window.TsActivity = {
     refresh: tick,
+    setDeleting: function (filename, active) {
+      if (active) _localDeletions.add(filename);
+      else {
+        _localDeletions.delete(filename);
+        if (_lastBannerData) _lastBannerData.deleting = (_lastBannerData.deleting || []).filter(function (name) { return name !== filename; });
+      }
+      render(_lastBannerData || {});
+      tick();
+    },
     /** Optional: /health page sets while NFO scan runs */
     setHealthScanning: function (v) {
       if (typeof window !== "undefined") window.__tsHealthScanning = !!v;

@@ -2841,6 +2841,7 @@
     if (!filename) return;
     const ok = confirm(`Permanently delete this file?\n\n${filename}\n\nThe video and its sidecars will be deleted. This cannot be undone.`);
     if (!ok) return;
+    window.TsActivity?.setDeleting(filename, true);
     try {
       const r = await fetch('/api/queue/delete', {
         method: 'POST',
@@ -2857,6 +2858,8 @@
       if (d.deleted) window.toast('File deleted.');
     } catch (e) {
       window.toast('Delete failed: ' + (e.message || e));
+    } finally {
+      window.TsActivity?.setDeleting(filename, false);
     }
   }
 

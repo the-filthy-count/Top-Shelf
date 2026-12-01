@@ -18852,6 +18852,7 @@ async def api_activity_banner():
         "remaining":       mq_snap["count"],
     }
     return {
+        "deleting": list(_queue_deletions),
         "running": processing_state["running"],
         "current_file": processing_state["current_file"] or "",
         "pipeline_phase": processing_state.get("pipeline_phase") or ("Preparing files" if not processing_state.get("pipeline_total") else "Matching"),
@@ -20296,22 +20297,34 @@ def _manual_run_desired_process(payload):
         run_pipeline([payload['filename']], options=options)
 
 
+_queue_deletions: dict[str, int] = {}
+
+
 @app.post("/api/queue/delete")
 async def queue_delete_file(payload: dict):
-    """Remove a queue file to recovery storage, preferring its stable identity."""
-    from app.core.queue_recovery import resolve_target
+    """Permanently delete a queue file, preferring its stable identity."""
+    key = str(payload.get("filename") or payload.get("file_id") or "File")
+    _queue_deletions[key] = _queue_deletions.get(key, 0) + 1
     try:
-        filename, queue_kind = await run_in_threadpool(
-            resolve_target, str(payload.get("file_id") or ""),
-            str(payload.get("filename") or "").strip(), str(payload.get("queue_kind") or "scene"))
-    except ValueError as exc:
-        return JSONResponse({"error": str(exc)}, status_code=409)
-    if not filename:
-        return JSONResponse({"error": "filename is required"}, status_code=400)
-    result = await run_in_threadpool(_queue_delete_filename_sync, filename, queue_kind, str(payload.get("file_id") or ""))
-    if not result.get("ok"):
-        return JSONResponse({"error": result.get("error") or "Removal failed"}, status_code=400)
-    return result
+        from app.core.queue_recovery import resolve_target
+        try:
+            filename, queue_kind = await run_in_threadpool(
+                resolve_target, str(payload.get("file_id") or ""),
+                str(payload.get("filename") or "").strip(), str(payload.get("queue_kind") or "scene"))
+        except ValueError as exc:
+            return JSONResponse({"error": str(exc)}, status_code=409)
+        if not filename:
+            return JSONResponse({"error": "filename is required"}, status_code=400)
+        result = await run_in_threadpool(_queue_delete_filename_sync, filename, queue_kind, str(payload.get("file_id") or ""))
+        if not result.get("ok"):
+            return JSONResponse({"error": result.get("error") or "Removal failed"}, status_code=400)
+        return result
+    finally:
+        remaining = _queue_deletions.get(key, 1) - 1
+        if remaining:
+            _queue_deletions[key] = remaining
+        else:
+            _queue_deletions.pop(key, None)
 
 
 @app.get("/api/queue/recovery")
