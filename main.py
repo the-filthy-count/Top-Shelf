@@ -10832,6 +10832,32 @@ def _normalise_performer_aliases(raw, primary_name: str | None = None) -> list[s
     return out
 
 
+def _search_metadata_id(query: str, kind: str, source: str | None = None):
+    """Return None for names; direct ID searches bypass name-equality filters."""
+    identifier = query.strip()
+    if not re.fullmatch(r"(?:[0-9]+|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12})", identifier):
+        return None
+    sources = [source] if source else ["TPDB", "StashDB", "FansDB", "JAVStash"]
+    results = []
+    for provider in sources:
+        # Stash-box IDs are UUIDs; numeric IDs are TPDB-only.
+        if identifier.isdigit() and provider != "TPDB":
+            continue
+        data = (fetch_performer_detail if kind == "performer" else fetch_studio_detail)(provider, identifier)
+        if not data or not data.get("name"):
+            continue
+        images = data.get("posters") or data.get("images") or []
+        image = _performer_image_url(images[0]) if images else _performer_image_url(data.get("image"))
+        if kind == "studio":
+            image = _tpdb_site_image_url(data) if provider == "TPDB" else image
+        gender = (data.get("extras") or {}).get("gender") or data.get("gender")
+        results.append({"source": provider, "id": identifier, "slug": data.get("slug") or identifier,
+                        "name": data["name"], "image": image,
+                        "gender": gender, "gender_bucket": normalize_performer_gender_to_bucket(gender),
+                        "aliases": _normalise_performer_aliases(data.get("aliases"), data["name"])})
+    return results
+
+
 def search_performers(
     name: str,
     *,
@@ -10842,6 +10868,9 @@ def search_performers(
 ) -> list[dict]:
     """Search TPDB + StashDB + FansDB. If strict_name_match, fetch a wider result set then keep
     only rows whose normalised name equals the query (no fuzzy/single-hit guessing)."""
+    direct = _search_metadata_id(name, "performer", source)
+    if direct is not None:
+        return direct
     results = []
     settings = db.get_settings()
     # TPDB shallow search often omits gender; fuzzy mode used to keep only [:5],
@@ -11059,6 +11088,9 @@ def _tpdb_scalar_media_url(val) -> str | None:
 
 
 def search_studios(name: str, *, source: str | None = None) -> list[dict]:
+    direct = _search_metadata_id(name, "studio", source)
+    if direct is not None:
+        return direct
     results = []
     settings = db.get_settings()
     if source in (None, "TPDB"):

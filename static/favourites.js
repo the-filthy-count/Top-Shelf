@@ -228,6 +228,8 @@
   function rowMatchesFilter(row, q) {
     if (!q) return true;
     const n = q.toLowerCase();
+    if (['match_tpdb_id','match_stashdb_id','match_fansdb_id','match_javstash_id','match_tmdb_id']
+        .some(key => String(row[key] || '').toLowerCase() === n.trim())) return true;
     const hay = [
       row.folder_name,
       row.root_label,
