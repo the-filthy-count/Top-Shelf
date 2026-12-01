@@ -72,7 +72,12 @@ class ProcessingPipeline:
                 row = conn.execute("SELECT desired_json FROM queue_change_history WHERE file_id=? AND state='running' ORDER BY revision DESC LIMIT 1", (self.job_id,)).fetchone()
             desired = json.loads(row[0]) if row else {}
             with self.callbacks.get("job_context", lambda _: nullcontext())(desired):
-                if desired.get("operation") == "suggestions":
+                local_mode = "matched"
+                if table == "processed_files" and desired.get("operation") == "suggestions" and self.callbacks.get("automatic_mode"):
+                    local_mode = await asyncio.to_thread(self.callbacks["automatic_mode"], video)
+                if table == "processed_files" and local_mode != "matched":
+                    result = await self.process_single(video)
+                elif desired.get("operation") == "suggestions":
                     self.set_phase("Searching suggestions")
                     await asyncio.to_thread(require_complete_queue_video, video, settings)
                     search_options = {"include_iafd":bool(desired.get("include_iafd"))}
@@ -137,7 +142,9 @@ class ProcessingPipeline:
             for video in sorted(set(videos)):
                 filename = db.queue_file_key(video, settings)
                 db.upsert_file(filename)
-                db.processing_job_enqueue(filename)
+                from app.core.filing_modes import enqueue_local
+                if not enqueue_local(db, filename, video):
+                    db.processing_job_enqueue(filename)
 
         await asyncio.to_thread(register_work)
         outcomes = {}

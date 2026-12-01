@@ -1550,6 +1550,7 @@
       ${flag}
       ${ageHtml}
       ${nameIcons}
+      ${lib.in_library && lib.row_id ? `<ts-filing-mode scope="entity" target="${ESC(lib.row_id)}"></ts-filing-mode>` : ''}
       <ts-local-stash kind="performer" ${lib.row_id ? `row-id="${ESC(lib.row_id)}"` : ''} tpdb="${ESC(id.tpdb_id || '')}" stashdb="${ESC(id.stash_id || '')}" fansdb="${ESC(id.fansdb_id || '')}"></ts-local-stash>
       ${countHtml}`;
     const actionsEl = nameEl.querySelector('.pp-lib-entity-actions');

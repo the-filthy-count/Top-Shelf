@@ -1730,6 +1730,7 @@
     const body = document.getElementById('entityPanelBody');
     // Reset any movie/studio-specific overrides from a previous open
     modal.querySelector('.modal-box').classList.remove('entity-panel-box--movie', 'entity-panel-box--vice');
+    modal.querySelector('ts-filing-mode')?.remove();
     body.className = 'entity-panel-body';
     modal.classList.add('open');
     body.innerHTML = '<div class="entity-panel-loading"><span class="loader loader--message" role="status" aria-label="Loading…"></span></div>';
@@ -1775,6 +1776,12 @@
 
     const name = displayFolderName(row.folder_name) || (row.folder_name || 'Vice');
     document.getElementById('entityPanelTitle').textContent = name;
+    const title = document.getElementById('entityPanelTitle');
+    title.parentElement.querySelector('ts-filing-mode')?.remove();
+    const toggle = document.createElement('ts-filing-mode');
+    toggle.setAttribute('scope', 'vice'); toggle.setAttribute('target', String(row.vice_id));
+    title.after(toggle);
+
     const tagsArr = Array.isArray(row.tags) ? row.tags : [];
     document.getElementById('entityPanelMeta').textContent =
       (tagsArr.length) + ' tag' + (tagsArr.length === 1 ? '' : 's') + ' · Vice';

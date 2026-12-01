@@ -803,6 +803,7 @@
     document.getElementById('cfgSeriesDir').value        = s.series_dir        || '';
     document.getElementById('cfgFeaturesDir').value      = s.features_dir      || '';
     document.getElementById('cfgVicesDir').value         = s.vices_dir         || '';
+    refreshLibraryModeControls();
     document.getElementById('cfgJavDir').value           = s.jav_dir           || '';
     document.getElementById('cfgLibraryOwnerUser').value  = s.library_owner_user  || '';
     document.getElementById('cfgLibraryOwnerGroup').value = s.library_owner_group || '';
@@ -1451,6 +1452,30 @@
   }
   window.clearNewsRssFeedTint = clearNewsRssFeedTint;
 
+  function refreshLibraryModeControls() {
+    for (const id of ['cfgSeriesDir', 'cfgVicesDir']) {
+      const input = document.getElementById(id);
+      let row = input.closest('.filing-directory-row');
+      if (!row) {
+        row = document.createElement('div'); row.className = 'filing-directory-row';
+        input.before(row); row.append(input);
+      }
+      row.querySelector('ts-filing-mode')?.remove();
+      input.dataset.filingSavedPath = input.value.trim();
+      if (!input.dataset.filingModeBound) {
+        input.dataset.filingModeBound = '1';
+        input.addEventListener('input', () => {
+          const toggle = input.closest('.filing-directory-row')?.querySelector('ts-filing-mode');
+          if (toggle) toggle.style.display = input.value.trim() === input.dataset.filingSavedPath ? '' : 'none';
+        });
+      }
+      if (input.value.trim()) {
+        const toggle = document.createElement('ts-filing-mode');
+        toggle.setAttribute('scope', 'library'); toggle.setAttribute('target', input.value.trim()); row.append(toggle);
+      }
+    }
+  }
+
   function renderDirList() {
     const sorted = _performerDirsSortedForDisplay();
     document.getElementById('dirList').innerHTML = sorted.length === 0
@@ -1462,6 +1487,8 @@
             <div class="dir-type-tag dir-type-${d.type}">${d.label}</div>
             <div class="dir-path" title="${d.path}">${d.path}</div>
             <div class="dir-controls">
+          <ts-filing-mode scope="library" target="${String(d.path).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')}"></ts-filing-mode>
+
               <button type="button" class="dir-btn" onclick="moveDirUp(${i})" title="Move up" aria-label="Move up"><i class="fa-solid fa-chevron-up" aria-hidden="true"></i></button>
               <button type="button" class="dir-btn" onclick="moveDirDown(${i})" title="Move down" aria-label="Move down"><i class="fa-solid fa-chevron-down" aria-hidden="true"></i></button>
               <button type="button" class="dir-btn dir-btn--danger" onclick="removeDir(${i})" title="Remove" aria-label="Remove directory"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>
@@ -1719,6 +1746,8 @@
     });
     if (r.ok) {
       await loadScheduleFields();
+      refreshLibraryModeControls();
+      renderDirList();
       const section = _activeSettingsCategoryLabel();
       showSettingsSavedToast(
         section ? section + ' settings saved' : 'Settings saved',

@@ -1432,6 +1432,9 @@ from app.api.performer_watchlist import router as performer_watchlist_router
 app.include_router(performer_watchlist_router)
 from app.api.tpdb_artwork import router as tpdb_artwork_router
 app.include_router(tpdb_artwork_router)
+from app.api.filing_modes import router as filing_modes_router
+from app.core.filing_modes import automatic_scene as build_automatic_filing_scene, mode_for_video
+app.include_router(filing_modes_router)
 
 # NOTE: GZipMiddleware was tried here as a first-load optimisation but
 # reverted — Starlette's implementation runs zlib synchronously on the
@@ -7957,6 +7960,22 @@ def _scene_filing_plan(scene: dict, settings: dict, source: str, video_suffix: s
         presort_performer = _presort_library_performer(source_video, settings)
         if isinstance(presort_performer, dict):
             return presort_performer
+    local_target = None
+    if source == "Manual" and scene.get("_local_filing_row_id"):
+        from app.core.filing_modes import entity
+        try:
+            local_target = entity(db, settings, "entity", scene["_local_filing_row_id"])
+        except ValueError as exc:
+            return {"status": "no_dir", "error": str(exc)}
+        local_path = Path(local_target.get("path") or "")
+        if not local_target.get("path") or not local_path.is_dir():
+            return {"status": "no_dir", "error": "Configured filing destination is unavailable"}
+        if local_target["kind"] == "studio":
+            presort_studio = (local_path, local_target["folder_name"])
+            studio = local_target["folder_name"]
+        else:
+            presort_studio = None
+            presort_performer = (local_path, local_target["folder_name"])
     images     = scene.get("images") or []
     perf_names = [p["performer"]["name"] for p in performers]
     plot_text, tag_names = _scene_extract_plot_and_tags(scene)
@@ -8138,14 +8157,14 @@ def _scene_filing_plan(scene: dict, settings: dict, source: str, video_suffix: s
         # pre-sorting is only a hint; neither names, aliases nor folder weights
         # may introduce a performer absent from the matched scene's IDs.
         identity_source = scene.get("_source") if source == "Manual" else source
-        candidates = _find_performer_dir_via_library_index(performers, identity_source or source)
+        candidates = [] if local_target else _find_performer_dir_via_library_index(performers, identity_source or source)
         # Explicit manual names remain a fallback, but must not replace a
         # verified ID match when the library display name has changed.
         if source == "Manual":
-            if not candidates:
+            if not candidates and not local_target:
                 candidates = find_performer_dir(performers, performer_dirs)
-        result = None
-        if candidates:
+        result = presort_performer if local_target and local_target["kind"] == "performer" else None
+        if candidates and result is None:
             # Highest weight wins; ties resolved by the original order
             # (the scene performer ordering among verified ID matches).
             best = max(range(len(candidates)), key=lambda i: _performer_weight(candidates[i][2]))
@@ -8822,6 +8841,8 @@ def _matching_pipeline():
         processing_state=processing_state, emit_cb=emit,
         flush_emit_buffer_cb=flush_emit_buffer, pipeline_lock=_pipeline_lock,
         callbacks={
+            "automatic_mode": lambda video: mode_for_video(db, video),
+            "automatic_scene": lambda video, filename, media: build_automatic_filing_scene(db, video, filename, media, parse_filename),
             "queue_resolve_phash": _queue_resolve_phash_vs_indexed_library,
             "file_scene_from_match": file_scene_from_match,
             "fetch_grab_scene": _fetch_grab_scene_for_filing,
@@ -30125,7 +30146,13 @@ def _save_vices(vices: list[dict], sync_monitored: bool = True) -> None:
     """Persist vices_json and optionally rewrite monitored_tags to the
     flattened tag list so existing feed / blacklist logic keeps working.
     Also refreshes each vice's `metadata/vices/{id}/vice.json` snapshot."""
-    db.save_settings({"vices_json": json.dumps(vices, ensure_ascii=False)})
+    vice_updates = {"vices_json": json.dumps(vices, ensure_ascii=False)}
+    # Deleted vice IDs may be reused; do not transfer their filing override.
+    active_vice_ids = {str(v.get("id")) for v in vices}
+    for policy_key in db.get_settings():
+        if policy_key.startswith("filing_mode:vice:") and policy_key.removeprefix("filing_mode:vice:") not in active_vice_ids:
+            vice_updates[policy_key] = ""
+    db.save_settings(vice_updates)
     if sync_monitored:
         seen: set[str] = set()
         flat: list[dict] = []

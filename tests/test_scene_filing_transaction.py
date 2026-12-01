@@ -1,4 +1,5 @@
 import os
+import time
 import tempfile
 import unittest
 from pathlib import Path
@@ -23,9 +24,9 @@ class SceneFilingSafetyTests(unittest.TestCase):
                 def restore(a,b,**kw):
                     if case=='rollback_failure':raise OSError('restore denied')
                     a.rename(b)
-                env={'Path':Path,'os':os,'require_complete_queue_video':require_complete_queue_video,
+                env={'Path':Path,'os':os,'time':time,'require_complete_queue_video':require_complete_queue_video,
                     'db':SimpleNamespace(get_settings=lambda:{'source_dir':str(inbox)},queue_file_key=lambda *a:'release/clip.mp4',update_file=updates),
-                    '_scene_filing_plan':lambda *a:plan,'_expand_group_performers_for_nfo':lambda p:p,'build_nfo':build,
+                    '_scene_filing_plan':lambda *a,**kw:plan,'_expand_group_performers_for_nfo':lambda p:p,'build_nfo':build,
                     '_quality_gate_move':gate,'safe_move':restore,'emit':Mock()}
                 fn=load('main.py','_file_scene_from_match_impl',env)
                 scene={'id':'scene','_extra_kind':'','_scope':''}

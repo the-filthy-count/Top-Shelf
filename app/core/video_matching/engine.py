@@ -65,6 +65,18 @@ class MatchingEngine:
             early = await asyncio.to_thread(duplicate,video,filename,media['phash'])
             if early is not None:
                 return early
+        automatic = self.cb.get('automatic_scene')
+        if automatic:
+            from app.core.filing_modes import DestinationUnavailable
+            try:
+                scene = await asyncio.to_thread(automatic, video, filename, media)
+            except DestinationUnavailable as exc:
+                db.update_file(filename, status='no_dir', error=str(exc))
+                return {'status': 'no_dir', 'error': str(exc)}
+            if scene:
+                self.phase('Filing ' + scene['_filing_mode'])
+                self.validate(video, media)
+                return await asyncio.to_thread(self.cb['file_scene_from_match'], video, scene, 'Manual')
         saved = json.loads(media.get('pipeline_match_json') or 'null')
         grab = None
         if not saved:

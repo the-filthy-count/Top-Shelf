@@ -673,6 +673,12 @@
     // for that DB on the row, `is-missing` otherwise. Links jump to the
     // upstream studio profile.
     renderHeaderPills(row);
+    const modeHeader = document.querySelector('#studioPopupHeader .pp-name');
+    modeHeader?.querySelector('ts-filing-mode')?.remove();
+    if (row.id && modeHeader) {
+      const toggle = document.createElement('ts-filing-mode');
+      toggle.setAttribute('scope', 'entity'); toggle.setAttribute('target', row.id); modeHeader.append(toggle);
+    }
     _activeRow = row;
     syncLockButton(row);
     syncFavButton(row);
