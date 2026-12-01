@@ -27928,6 +27928,34 @@ def _performer_popup_cache_set(key: str, payload: dict) -> None:
         pass
 
 
+def _performer_match_bio_changed(row_id: int, source: str = "") -> None:
+    """Rebuild imported biography after an explicit identity correction."""
+    row = db.favourite_get(row_id)
+    if not row or row.get("kind") != "performer":
+        return
+    source = source.upper()
+    if source not in {"TPDB", "STASHDB", "FANSDB", "JAVSTASH", "IAFD"}:
+        source = ""
+    db.save_setting(f"performer_bio_source:{row_id}", source)
+    with db.get_conn() as conn:
+        conn.execute("DELETE FROM performer_bio_fields WHERE row_id=? AND edited=0", (row_id,))
+    _performer_popup_cache_invalidate_row(row_id)
+    _favourites_warm.invalidate()
+
+
+def _performer_bio_sources(source, iafd, tpdb, stash, jav):
+    """An explicitly corrected identity must not inherit another profile's bio."""
+    if source == "TPDB":
+        return None, tpdb, None, None
+    if source in {"STASHDB", "FANSDB"}:
+        return None, {}, stash, None
+    if source == "JAVSTASH":
+        return None, {}, None, jav
+    if source == "IAFD":
+        return iafd, {}, None, None
+    return iafd, tpdb, stash, jav
+
+
 def _performer_popup_cache_invalidate_row(row_id: int) -> None:
     """Drop cached popup payloads so new ext links / images show
     immediately.
@@ -28581,6 +28609,14 @@ async def api_performer_popup(
             aliases.append(str(a).strip())
 
     iafd_meta = _performers_iafd_read_meta(int(row["id"])) if row else None
+    original_bio_sources = (iafd_meta, tpdb_extras, sb_bio, jav_data)
+    bio_source = db.get_settings().get(f"performer_bio_source:{row['id']}", "") if row else ""
+    if bio_source == "STASHDB":
+        sb_bio = sb_from_row_sdb
+    elif bio_source == "FANSDB":
+        sb_bio = sb_from_row_fdb
+    iafd_meta, tpdb_extras, sb_bio, jav_data = _performer_bio_sources(
+        bio_source, iafd_meta, tpdb_extras, sb_bio, jav_data)
     bio = {
         "gender":            (iafd_meta or {}).get("gender") or (sb_bio or {}).get("gender") or tpdb_extras.get("gender") or "",
         "birthdate":         (iafd_meta or {}).get("birth_date") or (sb_bio or {}).get("birth_date") or tpdb_extras.get("birthday") or "",
@@ -28597,7 +28633,7 @@ async def api_performer_popup(
         "scene_count":       0,
         "tattoos":           (iafd_meta or {}).get("tattoos") or tpdb_extras.get("tattoos") or "",
         "piercings":         (iafd_meta or {}).get("piercings") or tpdb_extras.get("piercings") or "",
-        "biography":         (iafd_meta or {}).get("biography") or (tpdb_data or {}).get("bio") or "",
+        "biography":         (iafd_meta or {}).get("biography") or ((tpdb_data or {}).get("bio") if bio_source in ("", "TPDB") else "") or "",
         "aliases":           aliases,
     }
     jav_extras = (jav_data or {}).get("extras") or {}
@@ -28645,6 +28681,8 @@ async def api_performer_popup(
                     meta_path.write_text(json.dumps(stored, indent=2), encoding="utf-8")
         except (OSError, ValueError, json.JSONDecodeError):
             pass
+
+    iafd_meta, tpdb_extras, sb_bio, jav_data = original_bio_sources
 
     headshot_url = ""
     if row:
@@ -33749,6 +33787,10 @@ async def api_favourites_ext_link(payload: dict = Body(...)):
         db.favourite_set_ext_link(row_id, site, store_val)
     except ValueError as e:
         return JSONResponse({"error": str(e)}, status_code=400)
+    if site.upper() == "IAFD":
+        meta_path = _performers_iafd_dir(row_id) / f"{row_id}.json"
+        await run_in_threadpool(meta_path.unlink, missing_ok=True)
+        await run_in_threadpool(_performer_match_bio_changed, row_id, "IAFD")
     _performer_popup_cache_invalidate_row(row_id)
     _submit_enrichment(_enrich_performer_headshot_bg, row_id)
     return {"ok": True}
@@ -33779,6 +33821,7 @@ async def api_favourites_set_match(payload: dict = Body(...)):
     else:
         return JSONResponse({"error": f"Unknown source: {source}"}, status_code=400)
     db.favourite_update_matches(row_id, **update)
+    await run_in_threadpool(_performer_match_bio_changed, row_id, source)
     await run_in_threadpool(_sync_linked_performer_aliases, db.favourite_get(row_id), source)
     # Trigger enrichment in background
     _submit_enrichment(_enrich_performer_ext_links_bg, row_id)
@@ -33841,6 +33884,7 @@ async def api_favourites_match(payload: dict = Body(...)):
     elif image:
         kw["image_url"] = image
     db.favourite_update_matches(row_id, **kw)
+    await run_in_threadpool(_performer_match_bio_changed, row_id, source)
     row = db.favourite_get(row_id)
     await run_in_threadpool(_sync_linked_performer_aliases, row, source)
     if row:
