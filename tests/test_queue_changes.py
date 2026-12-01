@@ -223,6 +223,10 @@ class QueueChangesTests(unittest.TestCase):
         original = root / 'test.mp4'
         original.write_bytes(b'video fixture')
         target = root / 'Performer' / original.name
+        db.save_setting('source_dir',str(root))
+        with db.get_conn() as c:
+            performer_id = c.execute('INSERT INTO favourite_entities(kind,folder_name,path) VALUES(?,?,?)',
+                                     ('performer','Performer',str(root/'library'/'Performer'))).lastrowid
         with db.get_conn() as c:
             changes.request(c, fid, 'process', {'operation':'match_and_file'})
         changes.relocate('test.mp4', 'Performer/test.mp4', [(original,target)])
@@ -230,3 +234,6 @@ class QueueChangesTests(unittest.TestCase):
         self.assertEqual(target.read_bytes(), b'video fixture')
         self.assertEqual(db.file_identity('Performer/test.mp4')['id'],fid)
         self.assertIn('Performer/test.mp4', db.processing_jobs_ready())
+        with db.get_conn() as c:
+            link = c.execute('SELECT entity_id FROM presort_folder_links WHERE path=?',(str(target.parent),)).fetchone()
+        self.assertEqual(link['entity_id'],performer_id)

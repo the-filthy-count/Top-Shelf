@@ -9,32 +9,30 @@ class PresortHintTests(unittest.TestCase):
     def test_unique_group_folder_and_boundaries(self):
         tree=ast.parse((Path(__file__).resolve().parents[1]/'main.py').read_text())
         node=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='_presort_library_performer')
-        rows=[];ns={'Path':Path,'_sanitize_fs_component':_sanitize_fs_component,'db':SimpleNamespace(favourite_list=lambda:rows)}
+        import sqlite3
+        conn = sqlite3.connect(':memory:'); conn.row_factory = sqlite3.Row
+        self.addCleanup(conn.close)
+        conn.execute('CREATE TABLE favourite_entities(id INTEGER PRIMARY KEY,kind TEXT,folder_name TEXT,path TEXT)')
+        from app.core.presort_links import ensure
+        database = SimpleNamespace(get_conn=lambda:conn)
+        ensure(database)
+        ns={'Path':Path,'db':database}
         exec(compile(ast.Module(body=[node],type_ignores=[]),'main.py','exec'),ns)
         hint=ns['_presort_library_performer']
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);queue=root/'queue';library=root/'library'/'Marie Twins';library.mkdir(parents=True)
             settings={'source_dir':str(queue)}
-            rows.append(dict(kind='performer',folder_name='Marie Twins',path=str(library),is_group=1))
+            conn.execute('INSERT INTO favourite_entities VALUES(1,?,?,?)',('performer','Marie Twins',str(library)))
             video=queue/'Marie Twins'/'scene.mp4'
             self.assertEqual(hint(video,settings),(library,'Marie Twins'))
             self.assertEqual(hint(video.parent/'Release Folder'/'video.mp4',settings),(library,'Marie Twins'))
-            studio=root/'studio';studio.mkdir()
-            rows.append(dict(kind='studio',folder_name='My Series',path=str(studio)))
-            self.assertEqual(hint(queue/'My Series'/'Release'/'video.mp4',settings,kind='studio'),(studio,'My Series'))
-            rows.pop()
             self.assertIsNone(hint(queue/'scene.mp4',settings))
             self.assertIsNone(hint(root/'other'/'Marie Twins'/'scene.mp4',settings))
-            rows.append(dict(rows[0]));self.assertIn('multiple',hint(video,settings)['error'])
-            rows.pop()
-            rows[0]['folder_name']='Marie: Twins'
-            self.assertEqual(hint(video,settings),(library,'Marie: Twins'))
-            rows.append(dict(kind='studio',folder_name='Marie: Twins',path=str(studio)))
-            self.assertEqual(hint(video,settings,kind='studio'),(studio,'Marie: Twins'))
-            rows.pop()
-            rows.append(dict(rows[0],folder_name='Marie / Twins'))
-            self.assertIn('multiple',hint(video,settings)['error'])
-            rows.pop();rows[0]['path']=str(root/'missing');self.assertIn('unavailable',hint(video,settings)['error'])
+            conn.execute('UPDATE favourite_entities SET folder_name=? WHERE id=1',('Renamed',))
+            self.assertEqual(hint(video,settings),(library,'Renamed'))
+            self.assertIsNone(hint(video,settings,kind='studio'))
+            conn.execute('UPDATE favourite_entities SET path=? WHERE id=1',(str(root/'missing'),))
+            self.assertIn('unavailable',hint(video,settings)['error'])
         plan=next(n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='_scene_filing_plan')
         guard=next(n for n in ast.walk(plan) if isinstance(n,ast.If) and any(isinstance(x,ast.Call) and isinstance(x.func,ast.Name) and x.func.id=='_presort_library_performer' for statement in n.body for x in ast.walk(statement)))
         self.assertIn('not performers',ast.unparse(guard.test))

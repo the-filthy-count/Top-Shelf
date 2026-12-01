@@ -3494,7 +3494,7 @@ document.addEventListener('error', event => {
 (() => {
   if (typeof customElements === 'undefined' || customElements.get('ts-filing-mode')) return;
   const styles = document.createElement('style');
-  styles.textContent = `ts-filing-mode{display:inline-flex;align-items:center;flex-shrink:0;gap:4px;vertical-align:middle}ts-filing-mode .filing-mode-group{display:inline-flex;gap:0}ts-filing-mode button{width:var(--control-height,40px);min-width:var(--control-height,40px);height:var(--control-height,40px);padding:0;display:inline-flex;align-items:center;justify-content:center}ts-filing-mode .filing-mode-group button{border-radius:0}ts-filing-mode .filing-mode-group button:first-child{border-radius:12px 0 0 12px}ts-filing-mode .filing-mode-group button:last-child{border-radius:0 12px 12px 0}ts-filing-mode button[aria-pressed=true]{color:var(--accent,#008b8b);box-shadow:inset 0 -2px var(--accent,#008b8b)}.filing-directory-row{display:flex;align-items:center;gap:12px}.filing-directory-row input{flex:1;min-width:0}.filing-mode-prompt{position:fixed;inset:0;margin:auto;max-width:440px;width:calc(100vw - 40px);height:fit-content;padding:24px;border:1px solid #454749;border-radius:16px;background:#181a1b;color:#eee}.filing-mode-prompt::backdrop{background:#0008}.filing-mode-prompt h3{margin:0 0 16px}.filing-mode-prompt p{line-height:1.5}.filing-mode-prompt footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.filing-mode-prompt button{padding:10px 14px}`;
+  styles.textContent = `ts-filing-mode{display:inline-flex;align-items:center;flex-shrink:0;gap:4px;vertical-align:middle}ts-filing-mode .filing-mode-group{display:inline-flex;gap:0;padding:3px;background:var(--sidebar-bg,#181a1b);border:1px solid #ffffff1f;border-radius:14px}ts-filing-mode button{width:var(--control-height,40px);min-width:var(--control-height,40px);height:var(--control-height,40px);padding:0;display:inline-flex;align-items:center;justify-content:center}ts-filing-mode .filing-mode-group button{height:calc(var(--control-height,40px) - 8px)!important;min-height:0!important;border:0!important;border-radius:10px!important;background:transparent!important;box-shadow:none!important;margin:0!important}ts-filing-mode .filing-mode-group button[aria-checked=true]{background:#008b8b33!important;color:var(--accent,#008b8b);box-shadow:inset 0 0 0 1px #008b8b88!important}ts-filing-mode .filing-mode-group button:focus-visible{outline:2px solid var(--accent,#008b8b);outline-offset:-2px}.filing-directory-row{display:flex;align-items:center;gap:12px}.filing-directory-row input{flex:1;min-width:0}.filing-mode-prompt{position:fixed;inset:0;margin:auto;max-width:440px;width:calc(100vw - 40px);height:fit-content;padding:24px;border:1px solid #454749;border-radius:16px;background:#181a1b;color:#eee}.filing-mode-prompt::backdrop{background:#0008}.filing-mode-prompt h3{margin:0 0 16px}.filing-mode-prompt p{line-height:1.5}.filing-mode-prompt footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}.filing-mode-prompt button{padding:10px 14px}`;
   document.head.append(styles);
   function chooseApply() {
     return new Promise(resolve => {
@@ -3532,11 +3532,23 @@ document.addEventListener('error', event => {
     render() {
       const library = this.getAttribute('scope') === 'library';
       const definitions = [['auto','brain','Auto: match databases, then use cleaned filename and file date'],['hash','code','Hash: match databases, then use pHash title and file date'],['matched','fingerprint','Matched: database matching']];
-      this.innerHTML = '<span class="filing-mode-group" role="group" aria-label="Filing method">' + definitions.map(([mode,icon,title])=>`<button type="button" data-mode="${mode}" aria-label="${title}" title="${title}${!library && !this.value.override ? ' (library default)' : ''}" aria-pressed="${this.value.mode===mode}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`).join('') + '</span>' + (!library && this.value.override ? '<button type="button" data-inherit title="Use library default" aria-label="Use library default"><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i></button>' : '');
+      this.innerHTML = '<span class="filing-mode-group" role="radiogroup" aria-label="Filing method">' + definitions.map(([mode,icon,title])=>`<button type="button" data-mode="${mode}" aria-label="${title}" title="${title}${!library && !this.value.override ? ' (library default)' : ''}" role="radio" aria-checked="${this.value.mode===mode}" tabindex="${this.value.mode===mode?0:-1}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`).join('') + '</span>' + (!library && this.value.override ? '<button type="button" data-inherit title="Use library default" aria-label="Use library default"><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i></button>' : '');
+      this.querySelector('.filing-mode-group').onkeydown = event => {
+        const buttons = [...this.querySelectorAll('[data-mode]')];
+        const index = buttons.indexOf(document.activeElement);
+        if (index < 0 || !['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key)) return;
+        event.preventDefault();
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length-1 :
+          (index + (['ArrowRight','ArrowDown'].includes(event.key) ? 1 : -1) + buttons.length) % buttons.length;
+        buttons[next].focus();
+        buttons[next].click();
+      };
       this.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
         const mode = b.dataset.mode || null;
+        if (mode && mode === this.value.mode) return;
         if (this.hasAttribute('local')) {
           this.value = {mode,override:null}; this.render();
+          this.querySelector(`[data-mode="${mode}"]`)?.focus();
           this.dispatchEvent(new CustomEvent('filing-mode-change',{detail:{mode},bubbles:true}));
           return;
         }

@@ -86,7 +86,8 @@ class FilingModeTests(unittest.TestCase):
     def test_studio_priority_and_ambiguous_destination(self):
         video=self.video()
         studio=self.add('studio','Example','studios')
-        self.assertEqual(modes.target_for_video(db,video,db.get_settings())['id'],studio)
+        # A shared performer/studio name cannot establish a new ID link safely.
+        self.assertIsNone(modes.target_for_video(db,video,db.get_settings()))
         self.add('studio','Example','studios/alternate')
         self.assertIsNone(modes.target_for_video(db,video,db.get_settings()))
         self.assertIsNone(modes.target_for_video(db,self.root/'outside'/'Example'/'video.mp4',db.get_settings()))

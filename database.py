@@ -872,6 +872,10 @@ def init_db() -> None:
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_favourite_kind ON favourite_entities(kind)"
         )
+        conn.execute("""CREATE TABLE IF NOT EXISTS presort_folder_links (
+            path TEXT PRIMARY KEY, entity_id INTEGER NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('performer','studio'))
+        )""")
         conn.execute("""CREATE TABLE IF NOT EXISTS performer_bio_fields (
             row_id INTEGER NOT NULL REFERENCES favourite_entities(id) ON DELETE CASCADE,
             field TEXT NOT NULL, value TEXT NOT NULL DEFAULT '',

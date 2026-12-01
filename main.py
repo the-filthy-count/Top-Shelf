@@ -2300,6 +2300,8 @@ async def startup():
     start_watchlist(iafd_search=_iafd_performer_query)
     from runtime_jobs import claim_sources
     source_settings = db.get_settings()
+    from app.core.presort_links import backfill as backfill_presort_links
+    _submit_enrichment(backfill_presort_links, db, source_settings.get("source_dir"))
     claim_sources([source_settings.get(key, "") for key in (
         "source_dir", "movies_source_dir", "download_watch_dir", "movie_download_watch_dir",
         "vice_download_watch_dir", "jav_download_watch_dir", "vice_download_stage_dir", "jav_download_stage_dir")])
@@ -7926,19 +7928,17 @@ def _presort_library_performer(video: Path | None, settings: dict, kind: str = "
         relative = video.resolve().relative_to(Path(root).expanduser().resolve())
     except (ValueError, OSError):
         return None
-    library = db.favourite_list()
+    from app.core.presort_links import resolve as resolve_presort
     for parent in relative.parents:
         if parent == Path('.'):
             break
-        rows = [row for row in library
-                if row.get("kind") == kind
-                and parent.name.casefold() in {str(row.get("folder_name") or "").strip().casefold(),
-                                              _sanitize_fs_component(row.get("folder_name") or "").casefold()}]
-        if not rows:
+        row = resolve_presort(db, Path(root).expanduser().resolve() / parent, kind)
+        if not row:
             continue
-        if len(rows) != 1:
-            return {"status": "error", "error": f"Pre-sort {kind} folder {parent.name!r} matches multiple library entries; choose a destination manually"}
-        row = rows[0]
+        if row.get("ambiguous"):
+            return {"status": "error", "error": f"Pre-sort folder {parent.name!r} matches multiple library entries; choose a destination manually"}
+        if row.get("unavailable"):
+            return {"status": "error", "error": f"Pre-sort folder {parent.name!r} links to a removed library entry; choose a destination manually"}
         path = Path(row.get("path") or "")
         if not row.get("path") or not path.is_dir():
             return {"status": "error", "error": f"Pre-sort {kind} destination for {parent.name!r} is unavailable; restore the folder or choose a destination manually"}
@@ -28360,6 +28360,9 @@ async def api_performer_popup(
     if not refresh:
         cached = _performer_popup_cache_get(cache_key)
         if cached:
+            headshot = cached.get("headshot_url")
+            if headshot and not any(image.get("url") == headshot for image in cached.get("images", [])):
+                cached.setdefault("images", []).insert(0, {"url": headshot, "kind": "headshot", "is_primary": True})
             rid = (cached.get("library_status") or {}).get("row_id")
             if rid:
                 cached["bio"] = await run_in_threadpool(db.performer_bio_merge, int(rid), cached.get("bio") or {})
@@ -28709,8 +28712,11 @@ async def api_performer_popup(
             headshot_url = _performer_image_url(posters[0])
 
     images: list[dict] = []
+    if headshot_url:
+        images.append({"url": headshot_url, "kind": "headshot", "is_primary": True})
     if row:
-        images.extend(_performer_popup_local_images(int(row["id"]), iafd_meta))
+        images.extend(image for image in _performer_popup_local_images(int(row["id"]), iafd_meta)
+                      if image["url"] != headshot_url)
     if sb_bio:
         for im in (sb_bio.get("images") or []):
             url = _performer_image_url(im)
@@ -33930,6 +33936,12 @@ def api_favourites_image_search(row_id: int):
     if kind not in ("performer", "studio"):
         return JSONResponse({"error": "Invalid row kind"}, status_code=400)
     items = _favourites_matched_link_image_items(row)
+    if kind == "performer":
+        local = _performer_popup_local_images(row_id, _performers_iafd_read_meta(row_id))
+        local_urls = {item["url"] for item in local}
+        items = [{"source": "Local", "id": "", "name": "Saved performer image",
+                  "image": item["url"]} for item in local] + [
+                      item for item in items if item.get("image") not in local_urls]
     if kind == "studio":
         local: list[dict] = []
         for p in _favourite_studio_folder_image_files(row.get("path") or ""):

@@ -379,6 +379,17 @@ def relocate(filename, new_filename, moves):
                 dst.parent.mkdir(parents=True,exist_ok=True)
                 safe_move(src,dst,replace_existing=False)
                 completed.append((src,dst))
+            root = db.get_settings().get('source_dir')
+            if root:
+                try:
+                    relative = moves[0][1].resolve().relative_to(Path(root).expanduser().resolve())
+                except ValueError:
+                    pass
+                else:
+                    from app.core.presort_links import resolve as resolve_presort
+                    for parent in relative.parents:
+                        if parent != Path('.'):
+                            resolve_presort(db, Path(root).expanduser().resolve() / parent)
             if not db.rename_file(filename,new_filename):
                 raise ValueError('Queue identity could not be renamed')
             return {'status':'completed','destination':str(moves[0][1])}

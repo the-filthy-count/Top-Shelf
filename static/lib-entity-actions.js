@@ -93,7 +93,7 @@
         <h3>Change directory</h3>
         <p class="lib-entity-move-hint" id="libEntityMoveHint"></p>
         <label class="field-label" style="margin-top:12px">Move folder to</label>
-        <select class="field-input" id="libEntityMoveSelect" style="width:100%;margin-top:6px"></select>
+        <select class="field-input" id="libEntityMoveSelect" style="width:100%;margin-top:6px;box-sizing:border-box;min-height:var(--control-height,44px);padding:10px 36px 10px 14px"></select>
         <div class="modal-actions" style="margin-top:18px;display:flex;gap:10px;justify-content:flex-end">
           <button type="button" class="btn-secondary" id="libEntityMoveCancel">Cancel</button>
           <button type="button" class="btn-primary" id="libEntityMoveConfirm">Move folder</button>

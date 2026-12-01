@@ -87,15 +87,14 @@ def target_for_video(db, video, settings):
         relative = video.relative_to(Path(root).expanduser().resolve())
     except ValueError:
         return None
-    rows = [dict(r) for r in db.get_conn().execute("SELECT id,kind,path,folder_name FROM favourite_entities WHERE kind IN ('performer','studio')")]
+    from app.core.presort_links import resolve as resolve_presort
     for kind in ('studio', 'performer'):
         for parent in relative.parents:
             if parent == Path('.'):
                 break
-            hits = [r for r in rows if r.get('kind') == kind and parent.name.casefold() in
-                    {str(r.get('folder_name') or '').casefold(), _sanitize_fs_component(r.get('folder_name') or '').casefold()}]
-            if hits:
-                return dict(hits[0]) if len(hits) == 1 else None
+            row = resolve_presort(db, Path(root).expanduser().resolve() / parent, kind)
+            if row:
+                return None if row.get('ambiguous') or row.get('unavailable') else row
     return None
 
 
