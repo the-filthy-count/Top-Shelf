@@ -6534,7 +6534,7 @@
       return parent === effectivePath;
     });
 
-    _bulkFolderState = { folder: path, name, rows: [], tokens: [] };
+    _bulkFolderState = { folder: path, name, rows: [], tokens: [], mode: 'auto', modeChosen: false, modeReady: false };
 
     document.getElementById('bulkFolderName').textContent = name || path || 'Root';
     const kindBadge = document.getElementById('bulkFolderKindBadge');
@@ -6582,6 +6582,8 @@
 
     _bulkFolderState.rows = items.map(f => ({
       filename: f.filename,
+      phash: f.phash || '',
+      recordedDate: _bulkFolderRecordedDate(f),
       selected: true,
       status: '',
       done: false,
@@ -6596,11 +6598,57 @@
     // via the badge so the user can see how the file will be routed
     // before submitting.
     _bulkFolderClassifyFolder(name || path);
+    const modeToggle = document.getElementById('bulkFolderMode');
+    if (modeToggle) {
+      modeToggle.value = {mode:'auto',override:null}; modeToggle.render?.();
+      if (!modeToggle.dataset.bound) {
+        modeToggle.dataset.bound = '1';
+        modeToggle.addEventListener('filing-mode-change', e => {
+          _bulkFolderState.modeChosen = true;
+          _bulkFolderSetMode(e.detail.mode);
+        });
+      }
+    }
+    const modeState = _bulkFolderState;
+    document.getElementById('bulkFolderSubmitBtn').disabled = true;
+    window.tsModalFetch('bulkFolderModal', '/api/filing-mode/queue?filename=' + encodeURIComponent(items[0].filename), {credentials:'same-origin'})
+      .then(r => { if (!r.ok) throw new Error('Could not load filing method'); return r.json(); })
+      .then(d => { if (_bulkFolderState === modeState && !modeState.modeChosen) _bulkFolderSetMode(d.mode); })
+      .catch(() => { if (_bulkFolderState === modeState && !modeState.modeChosen) window.toast?.('Choose a filing method before processing; the saved method could not be loaded.', {kind:'error'}); });
+
 
     // Kick off per-file date + filmstrip loads. Bounded parallelism
     // keeps the source-file mtime probes and ffmpeg seeks from
     // saturating the backend when the folder has many entries.
     _bulkFolderPopulateAsync(items);
+  }
+
+  function _bulkFolderSetMode(mode) {
+    if (!['auto','hash','matched'].includes(mode)) return;
+    const previous = _bulkFolderState.mode || 'auto';
+    _bulkFolderState.mode = mode;
+    _bulkFolderState.modeReady = true;
+    document.getElementById('bulkFolderSubmitBtn').disabled = false;
+    const toggle = document.getElementById('bulkFolderMode');
+    if (toggle) { toggle.value = {mode,override:null}; toggle.render?.(); }
+    const modal = document.getElementById('bulkFolderModal');
+    (_bulkFolderState.rows || []).forEach((row,idx) => {
+      const title = modal.querySelector(`input[data-field="title"][data-idx="${idx}"]`);
+      const date = modal.querySelector(`input[data-field="date"][data-idx="${idx}"]`);
+      const performers = modal.querySelector(`input[data-field="performers"][data-idx="${idx}"]`);
+      if (previous === 'auto') { row.autoTitle = title.value; row.autoDate = date.value; }
+      title.value = mode === 'hash' ? row.phash : row.autoTitle ?? title.value;
+      title.placeholder = mode === 'hash' ? 'Fingerprint generated when processed' : 'Scene title';
+      date.value = mode === 'hash' ? row.recordedDate : row.autoDate || row.recordedDate || date.value;
+      title.readOnly = mode !== 'auto'; date.readOnly = mode !== 'auto';
+      performers.disabled = mode === 'matched';
+      [title,date].forEach(el => el.classList.remove('field-invalid'));
+    });
+    document.getElementById('bulkFolderHint').textContent = {
+      auto:'Match databases first; use these reviewed titles and dates when no match is found.',
+      hash:'Match databases first; use the fingerprint title and recorded file date when no match is found.',
+      matched:'Find database matches for ticked files. Files without a verified match remain for review.'
+    }[mode];
   }
 
   async function _bulkFolderClassifyFolder(folderName) {
@@ -6665,6 +6713,7 @@
             const d = await r.json();
             if (state !== _bulkFolderState) return;
             const dateInput = document.querySelector(`.bulk-folder-modal input[data-field="date"][data-idx="${idx}"]`);
+            if (state.rows[idx]) state.rows[idx].recordedDate = d.date || '';
             if (dateInput && !dateInput.value) dateInput.value = d.date || '';
           }
         } catch(_) {}
@@ -6770,26 +6819,6 @@
     }
   }
 
-  // Auto-name: sequential 4-digit numbers in row order. Only rewrites
-  // rows that haven't already been queued (is-processed) — those are
-  // out the door, no point relabelling them. Zero-pads to 4 digits
-  // (0001…9999) — big enough for any realistic folder, small enough
-  // that a two-digit user tweak still reads cleanly.
-  function bulkFolderAutoName() {
-    const modal = document.getElementById('bulkFolderModal');
-    if (!modal) return;
-    const rows = Array.from(modal.querySelectorAll('.bulk-folder-row'))
-      .filter(r => !r.classList.contains('is-processed'));
-    if (!rows.length) return;
-    rows.forEach((row, i) => {
-      const idx = row.getAttribute('data-row-idx');
-      const titleEl = modal.querySelector(`input[data-field="title"][data-idx="${idx}"]`);
-      if (!titleEl) return;
-      titleEl.value = String(i + 1).padStart(4, '0');
-      titleEl.classList.remove('field-invalid');
-    });
-  }
-
   function _bulkFolderUpdateStatusLine() {
     const rows = _bulkFolderState.rows || [];
     const sel = rows.filter(r => r.selected).length;
@@ -6806,6 +6835,7 @@
   }
 
   async function submitBulkFolderSort() {
+    if (!_bulkFolderState.modeReady) return;
     const rows = _bulkFolderState.rows || [];
     if (!rows.length) { closeBulkFolderSort(); return; }
     const modal = document.getElementById('bulkFolderModal');
@@ -6825,12 +6855,12 @@
       const title = (titleEl && titleEl.value || '').trim();
       const date  = (dateEl && dateEl.value || '').trim();
       const perfs = (perfEl && perfEl.value || '').trim();
-      if (!title) {
+      if (_bulkFolderState.mode === 'auto' && !title) {
         if (titleEl) titleEl.classList.add('field-invalid');
         if (!firstBad) firstBad = titleEl;
         return;
       }
-      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      if (_bulkFolderState.mode === 'auto' && (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date))) {
         if (dateEl) dateEl.classList.add('field-invalid');
         if (!firstBad) firstBad = dateEl;
         return;
@@ -6863,6 +6893,7 @@
         credentials: 'same-origin',
         body: JSON.stringify({
           folder: _bulkFolderState.name || _bulkFolderState.folder,
+          mode: _bulkFolderState.mode || 'auto',
           items: payloadItems.map(({_row, ...rest}) => rest),
         }),
       });
@@ -6921,7 +6952,6 @@
   window.bulkFolderSelectAll  = bulkFolderSelectAll;
   window.bulkFolderToggleSelectAll = bulkFolderToggleSelectAll;
   window.bulkFolderToggleRow  = bulkFolderToggleRow;
-  window.bulkFolderAutoName   = bulkFolderAutoName;
 
   // Page boot — after all `let`/`const`. setQueueMode → clearSelectedFile →
   // _clearSearchFrames touches _searchFrameToken; running earlier throws TDZ.

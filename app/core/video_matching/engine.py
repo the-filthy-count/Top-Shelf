@@ -49,7 +49,7 @@ class MatchingEngine:
                     return found
         return self.db.lookup_scene_grab_for_filename(filename)
 
-    async def scene(self, video):
+    async def scene(self, video, filing_mode=None, fallback_scene=None):
         db = self.db
         settings = db.get_settings()
         filename = db.queue_file_key(video,settings)
@@ -65,18 +65,6 @@ class MatchingEngine:
             early = await asyncio.to_thread(duplicate,video,filename,media['phash'])
             if early is not None:
                 return early
-        automatic = self.cb.get('automatic_scene')
-        if automatic:
-            from app.core.filing_modes import DestinationUnavailable
-            try:
-                scene = await asyncio.to_thread(automatic, video, filename, media)
-            except DestinationUnavailable as exc:
-                db.update_file(filename, status='no_dir', error=str(exc))
-                return {'status': 'no_dir', 'error': str(exc)}
-            if scene:
-                self.phase('Filing ' + scene['_filing_mode'])
-                self.validate(video, media)
-                return await asyncio.to_thread(self.cb['file_scene_from_match'], video, scene, 'Manual')
         saved = json.loads(media.get('pipeline_match_json') or 'null')
         grab = None
         if not saved:
@@ -111,6 +99,26 @@ class MatchingEngine:
                     from app.core.fingerprint_selection import save_review
                     save_review(db,filename,matches,source,media['phash'])
                     return {'status':'unmatched','review_required':True}
+                if filing_mode != 'matched':
+                    from app.core.filing_modes import DestinationUnavailable, recorded_date
+                    fallback = None
+                    try:
+                        if fallback_scene is not None and filing_mode in ('auto', 'hash'):
+                            fallback = dict(fallback_scene)
+                            fallback['_filing_mode'] = filing_mode
+                            if filing_mode == 'hash':
+                                fallback['title'] = media['phash']
+                                fallback['release_date'] = recorded_date(db, filename, video)
+                                fallback['_extra_kind'] = ''
+                        elif self.cb.get('automatic_scene'):
+                            fallback = await asyncio.to_thread(self.cb['automatic_scene'], video, filename, media)
+                    except DestinationUnavailable as exc:
+                        db.update_file(filename, status='no_dir', error=str(exc))
+                        return {'status':'no_dir', 'error':str(exc)}
+                    if fallback:
+                        self.phase('No database match — filing ' + fallback['_filing_mode'])
+                        self.validate(video, media)
+                        return await asyncio.to_thread(self.cb['file_scene_from_match'], video, fallback, 'Manual')
                 await asyncio.to_thread(self.cb['queue_suggestions'],filename)
                 prewarm = self.cb.get('prewarm_queue_thumbs')
                 if prewarm:
@@ -120,6 +128,9 @@ class MatchingEngine:
         self.validate(video,media)
         queue_media.save_match(filename,video,saved,expected_signature=media['media_signature'])
         scene = dict(saved['scene'])
+        if fallback_scene and fallback_scene.get('_force_vice'):
+            scene['_force_vice'] = fallback_scene['_force_vice']
+            scene['_scope'] = 'vice'
         vice = self.cb.get('resolve_import_vice_dir')
         if vice:
             destination = vice(video)

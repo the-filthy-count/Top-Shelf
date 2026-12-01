@@ -462,6 +462,8 @@ def schedule_suggestions(filename, *, include_iafd=False, refresh=False):
             if desired.get('_review_required') or desired.get('operation') not in ('match_and_file', 'suggestions'):
                 return False
         desired = {'operation':'suggestions', 'include_iafd':bool(include_iafd)}
+        if row and json.loads(row[4] or '{}').get('filing_mode') == 'matched':
+            desired['filing_mode'] = 'matched'
         if refresh:
             import uuid
             desired['search_generation'] = uuid.uuid4().hex

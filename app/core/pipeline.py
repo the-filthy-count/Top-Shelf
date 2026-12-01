@@ -24,11 +24,11 @@ class ProcessingPipeline:
         if self.job_id:
             db.processing_job_checkpoint(self.job_id, phase)
 
-    async def process_single(self, video: Path) -> dict:
+    async def process_single(self, video: Path, filing_mode=None, fallback_scene=None) -> dict:
         from app.core.video_matching.engine import MatchingEngine
         return await MatchingEngine(db,self.callbacks,phase=self.set_phase,emit=self.emit,
             complete=require_complete_queue_video,duration=get_video_duration,
-            phash=compute_phash).scene(video)
+            phash=compute_phash).scene(video, filing_mode=filing_mode, fallback_scene=fallback_scene)
 
     async def run_job(self, job):
         """Claim one current master-list record; never execute a stale path list."""
@@ -73,10 +73,10 @@ class ProcessingPipeline:
             desired = json.loads(row[0]) if row else {}
             with self.callbacks.get("job_context", lambda _: nullcontext())(desired):
                 local_mode = "matched"
-                if table == "processed_files" and desired.get("operation") == "suggestions" and self.callbacks.get("automatic_mode"):
+                if table == "processed_files" and desired.get("filing_mode") != "matched" and desired.get("operation") == "suggestions" and self.callbacks.get("automatic_mode"):
                     local_mode = await asyncio.to_thread(self.callbacks["automatic_mode"], video)
                 if table == "processed_files" and local_mode != "matched":
-                    result = await self.process_single(video)
+                    result = await self.process_single(video, **({"filing_mode": desired["filing_mode"], "fallback_scene": desired.get("fallback_scene")} if desired.get("filing_mode") else {}))
                 elif desired.get("operation") == "suggestions":
                     self.set_phase("Searching suggestions")
                     await asyncio.to_thread(require_complete_queue_video, video, settings)
@@ -94,7 +94,7 @@ class ProcessingPipeline:
                             row = conn.execute("SELECT status,error FROM processed_movies WHERE filename=?", (filename,)).fetchone()
                         result = {"status": row[0] if row else "error", "error": row[1] if row else "Movie record disappeared"}
                 else:
-                    result = await self.process_single(video)
+                    result = await self.process_single(video, **({"filing_mode": desired["filing_mode"], "fallback_scene": desired.get("fallback_scene")} if desired.get("filing_mode") else {}))
         except RateLimited as exc:
             result = {'status':'rate_limited', 'error':str(exc), 'retry_after':exc.retry_after}
         except SupersededWork as exc:
@@ -121,7 +121,7 @@ class ProcessingPipeline:
                 self.job_id = None
         return result
 
-    async def run_pipeline(self, filenames: list = None) -> dict:
+    async def run_pipeline(self, filenames: list = None, options=None) -> dict:
         # Discovery only registers files. All execution below reads the same
         # durable work list, including jobs added while this worker is running.
         def register_work():
@@ -143,8 +143,8 @@ class ProcessingPipeline:
                 filename = db.queue_file_key(video, settings)
                 db.upsert_file(filename)
                 from app.core.filing_modes import enqueue_local
-                if not enqueue_local(db, filename, video):
-                    db.processing_job_enqueue(filename)
+                if options or not enqueue_local(db, filename, video):
+                    db.processing_job_enqueue(filename, options=options)
 
         await asyncio.to_thread(register_work)
         outcomes = {}

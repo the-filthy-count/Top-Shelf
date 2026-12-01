@@ -155,7 +155,60 @@ class FilingModeTests(unittest.TestCase):
         self.assertEqual(result['base_name'],'Example - S2020E0203 - Unknown - abcdef0123456789')
         self.assertEqual(result['perf_names'],['Example'])
 
-    def test_engine_bypasses_providers_and_reuses_analysis(self):
+    def test_manual_modes_choose_the_right_persistent_job(self):
+        import ast
+        video=self.video();filename='Example/'+video.name;db.upsert_file(filename)
+        node=next(n for n in ast.parse(Path('main.py').read_text()).body
+                  if isinstance(n,ast.FunctionDef) and n.name=='file_manual_bulk_folder')
+        node.decorator_list=[]
+        env={'Path':Path,'db':db,'JSONResponse':lambda body,**kw:dict(body,**kw),
+             '_classify_folder_as_studio_or_performer':lambda n:'performer',
+             '_resolve_queue_file_path':lambda f,s:video,'_manual_action_rehydrate':Mock()}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),'bulk-endpoint','exec'),env)
+        with patch.object(db,'manual_jobs_create') as create:
+            for mode,job in [('auto','bulk_folder'),('hash','bulk_folder'),('matched','desired_process')]:
+                item={'filename':filename}
+                if mode=='auto':item.update(title='Edited title',date='2020-01-02')
+                result=env['file_manual_bulk_folder']({'folder':'Example','mode':mode,'items':[item]})
+                self.assertEqual(result['queued'],1)
+                queued=create.call_args.args[0][0]
+                self.assertEqual(queued[0],job)
+                self.assertEqual(queued[3]['filing_mode'],mode)
+            result=env['file_manual_bulk_folder']({'folder':'Example','mode':'auto','items':[{'filename':filename}]})
+            self.assertEqual(result['status_code'],400)
+
+    def test_manual_batch_handoff_preserves_fallback(self):
+        import ast
+        from app.core import queue_changes
+        video=self.video();filename='Example/'+video.name;db.upsert_file(filename)
+        fid=db.file_identity(filename)['id']
+        with db.get_conn() as conn:
+            rev=queue_changes.request(conn,fid,'bulk_folder',{})
+            queue_changes.claim(conn,fid,rev)
+        node=next(n for n in ast.parse(Path('main.py').read_text()).body
+                  if isinstance(n,ast.FunctionDef) and n.name=='_manual_run_bulk_folder')
+        node.decorator_list=[]
+        run=Mock()
+        env={'Path':Path,'db':db,'run_pipeline':run}
+        exec(compile(ast.Module(body=[node],type_ignores=[]),'bulk-worker','exec'),env)
+        scene={'title':'Reviewed title','release_date':'2020-02-03'}
+        env['_manual_run_bulk_folder']({'file_id':fid,'_change_revision':rev,'filing_mode':'hash','_prepared_bulk':{
+            'filename':filename,'folder':'Example','kind':'performer','scene':scene,
+            'vices_json':db.get_settings().get('vices_json')}})
+        run.assert_called_once_with([filename],options={'filing_mode':'hash','fallback_scene':scene})
+        self.assertEqual(db.get_conn().execute('SELECT state FROM queue_changes WHERE file_id=?',(fid,)).fetchone()[0],'completed')
+
+    def test_explicit_matched_does_not_use_folder_auto_mode(self):
+        video=self.video();filename='Example/'+video.name;db.upsert_file(filename)
+        queue_media.read(filename,video,duration_probe=lambda _:100,phash_probe=lambda _:'hash')
+        auto=Mock(side_effect=AssertionError('Automatic filing must not run'))
+        engine=MatchingEngine(db,{'automatic_scene':auto,'queue_suggestions':Mock()},complete=Mock())
+        async def inline(fn,*a,**kw):return fn(*a,**kw)
+        with patch.object(asyncio,'to_thread',inline),patch('app.core.video_matching.engine.fingerprints',new_callable=AsyncMock,return_value=([],'')) as query:
+            result=asyncio.run(engine.scene(video,filing_mode='matched'))
+            self.assertEqual(result['status'],'unmatched');query.assert_awaited_once();auto.assert_not_called()
+
+    def test_engine_checks_providers_before_fallback_and_reuses_analysis(self):
         video=self.video();filename='Example/'+video.name
         db.upsert_file(filename)
         queue_media.read(filename,video,duration_probe=lambda _:100,phash_probe=lambda _:'abcdef1234567890')
@@ -166,11 +219,48 @@ class FilingModeTests(unittest.TestCase):
                               complete=Mock(),duration=Mock(side_effect=AssertionError('reanalysis')),
                               phash=Mock(side_effect=AssertionError('rehash')))
         async def inline(fn,*args,**kwargs):return fn(*args,**kwargs)
-        with patch.object(asyncio,'to_thread',inline), patch('app.core.video_matching.engine.fingerprints',new_callable=AsyncMock) as lookup:
+        with patch.object(asyncio,'to_thread',inline), patch('app.core.video_matching.engine.fingerprints',new_callable=AsyncMock,return_value=([],'')) as lookup:
             self.assertEqual(asyncio.run(engine.scene(video))['status'],'filed')
-            lookup.assert_not_called()
+            lookup.assert_awaited_once()
         self.assertEqual(filed.call_args.args[1]['title'],'abcdef1234567890')
         self.assertEqual(filed.call_args.args[2],'Manual')
+
+    def test_match_wins_and_errors_never_trigger_fallback(self):
+        video=self.video();filename='Example/'+video.name;db.upsert_file(filename)
+        queue_media.read(filename,video,duration_probe=lambda _:100,phash_probe=lambda _:'abcdef1234567890')
+        async def inline(fn,*a,**kw):return fn(*a,**kw)
+        for outcome in ('match','error','review','manual_hash','manual_auto'):
+            with self.subTest(outcome=outcome):
+                with db.get_conn() as conn:
+                    conn.execute('UPDATE processed_files SET pipeline_match_json=NULL WHERE filename=?',(filename,))
+                filed=Mock(return_value={'status':'filed'})
+                automatic=Mock(side_effect=AssertionError('Unexpected automatic fallback'))
+                engine=MatchingEngine(db,{'automatic_scene':automatic,'file_scene_from_match':filed},complete=Mock())
+                lookup=AsyncMock(return_value=([{'id':'verified','title':'Database title'}],'StashDB') if outcome=='match' else ([],''))
+                if outcome=='error':lookup.side_effect=RuntimeError('Search incomplete')
+                if outcome=='review':lookup.return_value=([{'id':'one'},{'id':'two'}],'StashDB')
+                fallback={'title':'Reviewed title','release_date':'2020-02-03','performers':[]}
+                mode='auto' if outcome=='manual_auto' else 'hash'
+                with patch.object(asyncio,'to_thread',inline),patch('app.core.video_matching.engine.fingerprints',lookup):
+                    if outcome=='error':
+                        with self.assertRaisesRegex(RuntimeError,'incomplete'):
+                            asyncio.run(engine.scene(video,filing_mode=mode,fallback_scene=fallback))
+                        filed.assert_not_called()
+                    elif outcome=='review':
+                        with patch('app.core.fingerprint_selection.save_review'):
+                            result=asyncio.run(engine.scene(video,filing_mode=mode,fallback_scene=fallback))
+                        self.assertTrue(result['review_required']);filed.assert_not_called()
+                    else:
+                        asyncio.run(engine.scene(video,filing_mode=mode,fallback_scene=fallback))
+                        scene=filed.call_args.args[1]
+                        if outcome=='match':
+                            self.assertEqual(scene['title'],'Database title')
+                            self.assertEqual(filed.call_args.args[2],'StashDB')
+                        else:
+                            self.assertEqual(scene['title'],'Reviewed title' if mode=='auto' else 'abcdef1234567890')
+                            self.assertEqual(filed.call_args.args[2],'Manual')
+                lookup.assert_awaited_once();automatic.assert_not_called()
+
 
 
 if __name__ == '__main__':unittest.main()

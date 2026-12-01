@@ -3524,16 +3524,22 @@ document.addEventListener('error', event => {
       } finally { clearTimeout(timer); }
     }
     async load() {
+      if (this.hasAttribute('local')) { this.value = {mode:this.getAttribute('mode') || 'auto',override:null}; this.render(); return; }
       this.innerHTML = '<span class="loader loader--message" role="status" aria-label="Loading filing method"></span>';
       try { this.value = await this.request(); if(this.isConnected) this.render(); }
       catch(e) { this.innerHTML = '<button type="button" title="Retry loading filing method" aria-label="Retry loading filing method"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button>'; this.querySelector('button').onclick=()=>this.load(); }
     }
     render() {
       const library = this.getAttribute('scope') === 'library';
-      const definitions = [['auto','brain','Auto: cleaned filename and recorded file date'],['hash','code','Hash: pHash title and recorded file date'],['matched','fingerprint','Matched: database matching']];
+      const definitions = [['auto','brain','Auto: match databases, then use cleaned filename and file date'],['hash','code','Hash: match databases, then use pHash title and file date'],['matched','fingerprint','Matched: database matching']];
       this.innerHTML = '<span class="filing-mode-group" role="group" aria-label="Filing method">' + definitions.map(([mode,icon,title])=>`<button type="button" data-mode="${mode}" aria-label="${title}" title="${title}${!library && !this.value.override ? ' (library default)' : ''}" aria-pressed="${this.value.mode===mode}"><i class="fa-solid fa-${icon}" aria-hidden="true"></i></button>`).join('') + '</span>' + (!library && this.value.override ? '<button type="button" data-inherit title="Use library default" aria-label="Use library default"><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i></button>' : '');
       this.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
         const mode = b.dataset.mode || null;
+        if (this.hasAttribute('local')) {
+          this.value = {mode,override:null}; this.render();
+          this.dispatchEvent(new CustomEvent('filing-mode-change',{detail:{mode},bubbles:true}));
+          return;
+        }
         const apply = library ? await chooseApply() : null;
         if(library && !apply) return;
         this.querySelectorAll('button').forEach(x=>x.disabled=true);

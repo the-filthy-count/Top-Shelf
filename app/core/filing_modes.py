@@ -99,6 +99,16 @@ def target_for_video(db, video, settings):
     return None
 
 
+def recorded_date(db, filename, video):
+    cached = db.get_parsed_meta(filename) or {}
+    date = str(cached.get('file_mtime') or '')
+    try:
+        datetime.strptime(date, '%Y-%m-%d')
+    except ValueError:
+        date = datetime.fromtimestamp(video.stat().st_mtime).strftime('%Y-%m-%d')
+    return date
+
+
 def automatic_scene(db, video, filename, media, parse):
     settings = db.get_settings()
     target = target_for_video(db, video, settings)
@@ -110,12 +120,7 @@ def automatic_scene(db, video, filename, media, parse):
         return None
     if not target.get('path') or not Path(target['path']).is_dir():
         raise DestinationUnavailable('Automatic filing destination is unavailable: ' + target['folder_name'])
-    cached = db.get_parsed_meta(filename) or {}
-    date = str(cached.get('file_mtime') or '')
-    try:
-        datetime.strptime(date, '%Y-%m-%d')
-    except ValueError:
-        date = datetime.fromtimestamp(video.stat().st_mtime).strftime('%Y-%m-%d')
+    date = recorded_date(db, filename, video)
     title = media['phash'] if mode == 'hash' else str(parse(filename, settings).get('title') or '').strip()
     # A filename containing only the folder label has no usable title.
     title = title or media['phash']

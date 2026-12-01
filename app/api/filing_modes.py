@@ -33,3 +33,15 @@ def save_mode(payload: dict):
         return modes.state(db, scope, target)
     except ValueError as exc:
         raise HTTPException(400, str(exc))
+
+
+@router.get('/api/filing-mode/queue')
+def queue_mode(filename: str):
+    from pathlib import Path
+    settings = db.get_settings()
+    vice = settings.get('vice_download_watch_dir')
+    video = db.resolve_source_video_path(Path(settings.get('source_dir') or ''), filename,
+                                         vice_dl_root=Path(vice) if vice else None)
+    if video is None:
+        raise HTTPException(404, 'Queue file not found')
+    return {'mode': modes.mode_for_video(db, video)}

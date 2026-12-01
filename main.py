@@ -689,6 +689,16 @@ def _manual_run_bulk_folder(payload: dict) -> None:
     payload = {**payload, '_prepared_bulk': prepared}
     folder, kind, scene = prepared['folder'], prepared['kind'], prepared['scene']
 
+    if payload.get('filing_mode') in ('auto', 'hash'):
+        # Persist the reviewed fallback in the processing ledger so provider
+        # cooldowns and restarts resume the same batch choice and metadata.
+        from app.core.queue_changes import finish
+        with db.get_conn() as conn:
+            finish(conn, payload['file_id'], payload['_change_revision'], 'completed', {'handoff':'processing'})
+        run_pipeline([prepared['filename']], options={
+            'filing_mode':payload['filing_mode'], 'fallback_scene':scene})
+        return
+
     def _run(filename: str, video: Path):
         emit(f"  Source: manual bulk → {folder} ({kind})")
         result = file_scene_from_match(video, scene, source="Manual")
@@ -8857,9 +8867,9 @@ def _matching_pipeline():
         })
 
 
-def run_pipeline(filenames: list = None):
+def run_pipeline(filenames: list = None, options=None):
     async def run():
-        return await _matching_pipeline().run_pipeline(filenames)
+        return await _matching_pipeline().run_pipeline(filenames, options=options)
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
@@ -20227,7 +20237,8 @@ def _manual_run_desired_process(payload):
     elif payload['filename'].startswith('JAV/'):
         process_movie_file(payload['filename'][4:],src=Path(db.get_settings()['jav_download_watch_dir']),dest_kind='jav')
     else:
-        run_pipeline([payload['filename']])
+        options = {'filing_mode':'matched'} if payload.get('filing_mode') == 'matched' else None
+        run_pipeline([payload['filename']], options=options)
 
 
 @app.post("/api/queue/delete")
@@ -35859,9 +35870,10 @@ def file_manual_bulk_folder(payload: dict):
     the folder name as the studio (if it matches a studio favourite)
     or the primary performer (otherwise).
 
-    Each item bypasses source-DB lookups — the caller has provided the
-    editable title/date/performers by hand — and goes straight through
-    ``file_scene_from_match`` with a synthesised scene dict. Everything
+    All modes try database matching first. Auto falls back to the reviewed
+    title/date; Hash falls back to the cached fingerprint and file date.
+    Legacy jobs without a mode keep their reviewed direct-filing behaviour.
+    Everything
     is enqueued onto the manual-action queue so filings run one at a
     time and show up in the log with their own FILE banner.
 
@@ -35874,6 +35886,9 @@ def file_manual_bulk_folder(payload: dict):
           ]
         }
     """
+    mode = payload.get('mode', 'auto')
+    if not isinstance(mode, str) or mode not in ('auto', 'hash', 'matched'):
+        return JSONResponse({'error':'Unknown filing mode'}, status_code=400)
     folder = (payload.get("folder") or "").strip()
     raw_items = payload.get("items") or []
     if not folder:
@@ -35903,10 +35918,10 @@ def file_manual_bulk_folder(payload: dict):
         if not filename:
             errors.append({"filename": filename, "error": "missing filename"})
             continue
-        if not title:
+        if mode == "auto" and not title:
             errors.append({"filename": filename, "error": "missing title"})
             continue
-        if not date:
+        if mode == "auto" and not date:
             errors.append({"filename": filename, "error": "missing date"})
             continue
         video = _resolve_queue_file_path(filename, settings) or (source_dir / filename)
@@ -35935,8 +35950,9 @@ def file_manual_bulk_folder(payload: dict):
             **entry,
             "folder": folder,
             "kind": kind,
+            "filing_mode": mode,
         })
-        jobs.append(("bulk_folder", entry["filename"], folder, bound))
+        jobs.append(("desired_process" if mode == "matched" else "bulk_folder", entry["filename"], folder, bound))
     try:
         db.manual_jobs_create(jobs)
     except ValueError as exc:

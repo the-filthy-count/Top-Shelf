@@ -52,6 +52,18 @@ class UnifiedPipelineTests(unittest.IsolatedAsyncioTestCase):
         db.processing_job_enqueue(key,table)
         return path,key,db.file_identity(key,table)['id']
 
+    async def test_manual_matched_override_survives_followup_suggestions(self):
+        self.add('s.mp4')
+        self.pipeline.callbacks['automatic_mode'] = lambda _: 'auto'
+        automatic = Mock(side_effect=AssertionError('Batch requested matched'))
+        self.pipeline.callbacks['automatic_scene'] = automatic
+        await self.pipeline.run_pipeline(['s.mp4'], options={'filing_mode':'matched'})
+        automatic.assert_not_called()
+        self.assertEqual([event[0] for event in self.events], ['suggestions'])
+        with db.get_conn() as conn:
+            desired=json.loads(conn.execute('SELECT desired_json FROM queue_changes').fetchone()[0])
+        self.assertEqual(desired['filing_mode'],'matched')
+
     async def test_one_list_drains_all_kinds_then_suggestions(self):
         self.add('s.mp4');self.add('m.mp4','processed_movies','movies');self.add('j.mp4','processed_movies','jav');self.add('Category/v.mp4',root='vice')
         results=await self.pipeline.run_pipeline([])

@@ -19,7 +19,7 @@
      ships a self-referencing import cycle that throws on load. -->
 <script src="/static/theme-init.js?v=20260614c"></script>
 <link rel="stylesheet" href="/static/app-shell.css?v=20261128-icon-fit">
-<script src="/static/ts-utils.js?v=20261201-filing-modes"></script>
+<script src="/static/ts-utils.js?v=20261201-match-first-modes"></script>
 <script src="/static/lib-entity-actions.js?v=20261127-loading-animation"></script>
 <script src="/static/popup-loader.js?v=20261128-directories"></script>
 <style>
@@ -4267,7 +4267,7 @@
         <span id="bulkFolderKindBadge" style="margin-left:10px;font-family:var(--mono);font-size:var(--text-small);letter-spacing:0.05em;text-transform:uppercase;padding:2px 8px;border-radius:4px;background:rgba(var(--brand-purple-rgb),0.14);color:rgba(var(--brand-purple-rgb),0.95);border:1px solid rgba(var(--brand-purple-rgb),0.35)"></span>
       </span>
       <button type="button" class="btn-secondary" id="bulkFolderSelectToggle" onclick="bulkFolderToggleSelectAll()" title="Toggle: select every file / deselect every file" style="flex-shrink:0"><i class="fa-solid fa-check-double"></i><span class="btn-label" style="margin-left:6px">All</span></button>
-      <button type="button" class="btn-secondary" onclick="bulkFolderAutoName()" title="Replace every row's title with a sequential number (0001, 0002, …)" style="flex-shrink:0"><i class="fa-solid fa-hashtag"></i><span class="btn-label" style="margin-left:6px">Auto #</span></button>
+      <ts-filing-mode id="bulkFolderMode" local mode="auto"></ts-filing-mode>
       <button type="button" class="btn-icon" onclick="closeBulkFolderSort()" style="background:none;border:none;color:var(--dim);cursor:pointer;padding:4px 6px;font-size:var(--text-body);flex-shrink:0"><i class="fa-solid fa-x"></i></button>
     </div>
     <div class="modal-body" style="flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:14px 18px;display:flex;flex-direction:column;gap:8px">
@@ -4286,7 +4286,7 @@
 <link rel="stylesheet" href="/static/queue-history.css?v=20261103">
 <script defer src="/static/queue-history.js?v=20261127-loading-animation"></script>
 <script defer src="/static/queue-changes.js?v=1"></script>
-<script defer src="/static/queue.js?v=20261130-disk-rounded"></script>
+<script defer src="/static/queue.js?v=20261201-match-first-modes"></script>
 
 <!-- Queue duplicates modal — same phash grouping / keeper rules as Library Health. -->
 <style>
