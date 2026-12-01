@@ -106,7 +106,7 @@
 .watch-library-logo,.watch-candidates article .watch-library-logo {display:inline-block;width:88px;height:26px;object-fit:contain;margin:4px 0;vertical-align:middle;}
 
 /* Keep editing and review controls available throughout long watchlists. */
-.watch-sticky {position:sticky;top:0;z-index:20;background:var(--bg);padding:6px 0;box-shadow:0 8px 16px #0003;}
+.watch-sticky {position:sticky;top:0;z-index:20;background:transparent;padding:6px 0;box-shadow:none;}
 .watch-sticky .watch-form {margin-bottom:8px;}
 .watch-sticky .watch-tools {margin-bottom:0;flex-wrap:wrap;gap:8px;}
 .watch-list-filters {display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
@@ -166,3 +166,7 @@ a.watch-db:hover {background:rgba(var(--brand-accent-rgb),.18);}
 .watch-status-toggle input:focus-visible + span {outline:2px solid var(--accent);outline-offset:3px;}
 
 .watch-list-filters .watch-status-toggle img {width:20px;height:20px;object-fit:contain;}
+
+.watch-bulk {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 4px;}
+.watch-state--error {color:#ff8585;}
+.watch-identity > input[type=checkbox] {flex:none;width:18px;height:18px;}

@@ -25,9 +25,29 @@ def add(payload: dict = Body(...)):
 @router.post('/check')
 def check_all():
     with db.get_conn() as c:
-        c.execute('UPDATE performer_watchlist SET next_check=0 WHERE confirmed IS NULL AND checking=0'); c.commit()
+        c.execute('UPDATE performer_watchlist SET next_check=0 WHERE monitored=1 AND confirmed IS NULL AND checking=0'); c.commit()
     watch._wake.set()
     return {'ok':True}
+
+@router.post('/bulk')
+def bulk(payload: dict = Body(...)):
+    ids = payload.get('ids')
+    action = payload.get('action')
+    if not isinstance(ids, list) or not ids or len(ids) > 1000 or any(type(i) is not int or i <= 0 for i in ids):
+        raise HTTPException(400, 'Select between 1 and 1000 entries')
+    if action not in ('check', 'monitor', 'unmonitor', 'remove'):
+        raise HTTPException(400, 'Unknown watchlist action')
+    marks = ','.join('?' for _ in ids)
+    with db.get_conn() as c:
+        if action == 'remove':
+            c.execute(f'DELETE FROM performer_watchlist WHERE id IN ({marks})', ids)
+        elif action == 'check':
+            c.execute(f'UPDATE performer_watchlist SET next_check=0 WHERE id IN ({marks}) AND monitored=1 AND checking=0 AND confirmed IS NULL', ids)
+        else:
+            c.execute(f'UPDATE performer_watchlist SET monitored=?,revision=revision+1,checking=0 WHERE id IN ({marks})', [int(action == 'monitor'), *ids])
+        c.commit()
+    watch._wake.set()
+    return {'ok': True}
 
 @router.put('/{identity}')
 def edit(identity: int, payload: dict = Body(...)):
@@ -42,9 +62,10 @@ def edit(identity: int, payload: dict = Body(...)):
         try: details=watch.validate_details(payload.get('details', json.loads(row['details'])))
         except ValueError as exc: raise HTTPException(400,str(exc))
         changed = values[0] != row['name'] or json.loads(values[1]) != json.loads(row['aliases'])
+        links_changed = values[3] != row['source_url'] or details.get('urls') != json.loads(row['details']).get('urls')
         c.execute('UPDATE performer_watchlist SET name=?,aliases=?,notes=?,source_url=?,details=? WHERE id=?',
                   (*values,json.dumps(details),identity))
-        if changed:
+        if changed or (links_changed and row['confirmed'] is None):
             c.execute("UPDATE performer_watchlist SET revision=revision+1,candidates='[]',checks='{}',confirmed=NULL,linked_profiles='{}',checked_at=NULL,next_check=0,checking=0 WHERE id=?",(identity,))
         c.commit()
     watch._wake.set()
@@ -53,7 +74,7 @@ def edit(identity: int, payload: dict = Body(...)):
 @router.post('/{identity}/check')
 def check(identity:int):
     with db.get_conn() as c:
-        c.execute('UPDATE performer_watchlist SET next_check=0 WHERE id=? AND checking=0 AND confirmed IS NULL',(identity,)); c.commit()
+        c.execute('UPDATE performer_watchlist SET next_check=0 WHERE id=? AND monitored=1 AND checking=0 AND confirmed IS NULL',(identity,)); c.commit()
     watch._wake.set()
     return {'ok':True}
 

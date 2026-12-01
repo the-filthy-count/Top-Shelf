@@ -5,7 +5,7 @@ import threading
 import time
 import re
 import unicodedata
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlparse, quote, unquote, parse_qsl, urlencode
 import requests
 import database as db
@@ -31,7 +31,7 @@ def install(conn):
         checking INTEGER NOT NULL DEFAULT 0, revision INTEGER NOT NULL DEFAULT 1)''')
     if 'details' not in {row[1] for row in conn.execute('PRAGMA table_info(performer_watchlist)')}:
         conn.execute("ALTER TABLE performer_watchlist ADD COLUMN details TEXT NOT NULL DEFAULT '{}'")
-    for column, definition in [('submissions', "TEXT NOT NULL DEFAULT '{}'"), ('library_row_id', 'INTEGER'), ('origin_sources', "TEXT NOT NULL DEFAULT '[]'"), ('linked_profiles', "TEXT NOT NULL DEFAULT '{}'")]:
+    for column, definition in [('monitored', 'INTEGER NOT NULL DEFAULT 1'), ('submissions', "TEXT NOT NULL DEFAULT '{}'"), ('library_row_id', 'INTEGER'), ('origin_sources', "TEXT NOT NULL DEFAULT '[]'"), ('linked_profiles', "TEXT NOT NULL DEFAULT '{}'")]:
         if column not in {row[1] for row in conn.execute('PRAGMA table_info(performer_watchlist)')}:
             conn.execute(f'ALTER TABLE performer_watchlist ADD COLUMN {column} {definition}')
     # Older versions treated supplementary profiles as final identities.
@@ -147,8 +147,15 @@ def rows():
                   'FansDB': 'match_fansdb_id', 'JAVStash': 'match_javstash_id'}
         library = set()
         library_names = set()
-        for record in c.execute("SELECT folder_name, aliases_json, match_tpdb_id, match_tpdb_name, match_stashdb_id, match_stashdb_name, match_fansdb_id, match_fansdb_name, match_javstash_id, match_javstash_name, is_group, group_ids_json FROM favourite_entities WHERE kind='performer'"):
+        library_urls = set()
+        columns = {col[1] for col in c.execute('PRAGMA table_info(favourite_entities)')}
+        url_fields = [field for field in ('match_iafd_url', 'match_freeones_url', 'match_coomer_url', 'match_javdatabase_url') if field in columns]
+        bases = {'TPDB':'https://theporndb.net/performers/', 'StashDB':'https://stashdb.org/performers/',
+                 'FansDB':'https://fansdb.cc/performers/', 'JAVStash':'https://javstash.org/performers/'}
+        extra_fields = (',' + ','.join(url_fields)) if url_fields else ''
+        for record in c.execute("SELECT folder_name, aliases_json, match_tpdb_id, match_tpdb_name, match_stashdb_id, match_stashdb_name, match_fansdb_id, match_fansdb_name, match_javstash_id, match_javstash_name, is_group, group_ids_json" + extra_fields + " FROM favourite_entities WHERE kind='performer'"):
             entity = dict(record)
+            library_urls.update(profile_url_key(entity.get(field)) for field in url_fields if entity.get(field))
             names = [entity.get('folder_name')]
             names.extend(entity.get(field.replace('_id', '_name')) for field in fields.values())
             try:
@@ -162,6 +169,7 @@ def rows():
             for source, field in fields.items():
                 if entity[field] and str(entity[field]).strip():
                     library.add(library_identity(source, entity[field]))
+                    library_urls.add(profile_url_key(bases[source] + str(entity[field])))
             if entity['is_group']:
                 try:
                     linked = json.loads(entity['group_ids_json'] or '{}')
@@ -180,14 +188,35 @@ def rows():
                                 library.add(library_identity(source, identity))
     for r in result:
         for k in ('aliases','candidates','checks','confirmed','details','origin_sources','linked_profiles'): r[k] = json.loads(r[k]) if r[k] else None
+    for r in result:
+        for hit in [r.get('confirmed') or {}, *(r.get('linked_profiles') or {}).values(), *(r.get('candidates') or [])]:
+            if library_identity(hit.get('source'), hit.get('id')) in library:
+                library_urls.update(profile_url_key(url) for url in profile_urls(hit.get('urls')))
+    library_urls.discard('')
+    for r in result:
         r['candidates'] = [h for h in r['candidates'] if h.get('source') in (*SOURCES, *EXTERNAL_SOURCES) and matches_profile(h, [r['name']] + (r['aliases'] or []), watchlist_urls(r))]
         for hit in r['candidates']:
-            hit['in_library'] = library_identity(hit.get('source'), hit.get('id')) in library
+            hit['in_library'] = (library_identity(hit.get('source'), hit.get('id')) in library
+                                 or bool(library_urls.intersection(profile_url_key(url) for url in profile_urls(hit.get('urls')))))
+            wanted = {profile_url_key(u) for u in watchlist_urls(r)} - {''}
+            reasons = []
+            if wanted.intersection(profile_url_key(u) for u in profile_urls(hit.get('urls'))):
+                reasons.append('Profile URL')
+            if name_key(hit.get('name')) == name_key(r['name']):
+                reasons.append('Name')
+            elif matches_names(hit, [r['name']] + (r['aliases'] or [])):
+                reasons.append('Alias')
+            hit['identity_conflict'] = len({h.get('id') for h in r['candidates'] if h.get('source') == hit.get('source')}) > 1
+            hit['match_reasons'] = reasons
+            hit['name_in_library'] = any(name_key(n) in library_names for n in [hit.get('name')] + (hit.get('aliases') if isinstance(hit.get('aliases'), list) else []) if isinstance(n, str))
         r['checks'] = {k: v for k, v in r['checks'].items() if k in (*SOURCES, *EXTERNAL_SOURCES)}
         confirmed = r.get('confirmed') or {}
         r['profile_image'] = profile_image(r)
+        r['library_profile'] = next((hit for hit in [confirmed, *(r.get('linked_profiles') or {}).values()] if hit.get('source') in SOURCES and library_identity(hit.get('source'), hit.get('id')) in library), None)
         r['in_library'] = (bool(r.get('library_row_id'))
                            or library_identity(confirmed.get('source'), confirmed.get('id')) in library
+                           or bool(library_urls.intersection(profile_url_key(url) for url in watchlist_urls(r)))
+                           or bool(r['library_profile'])
                            or any(name_key(n) in library_names
                                   for n in [r['name']] + (r['aliases'] or []) if name_key(n)))
     return result
@@ -213,9 +242,8 @@ def search_source(source, names, settings, urls=()):
                 if not matches_profile(item, names, urls): continue
                 identity = str(item.get('id') or '')
                 if not identity: continue
-                images = item.get('posters') or item.get('images') or []
-                image = images[0] if images else ''
-                if isinstance(image, dict): image = image.get('url') or ''
+                from app.integrations.tpdb_images import image_url
+                image = image_url(item.get('posters') or item.get('images') or item.get('image'))
                 if urlparse(str(image)).scheme not in ('http','https'): image = ''
                 hits[identity] = {'source':source,'id':identity,'name':str(item.get('name') or name),
                                   'image':image,'aliases':item.get('aliases') or [],
@@ -267,19 +295,44 @@ def check_entry(row):
     # A queued snapshot may have been confirmed before the worker started it.
     with db.get_conn() as c:
         current = c.execute('SELECT confirmed,revision FROM performer_watchlist WHERE id=?', (row['id'],)).fetchone()
+    if not row.get('monitored', 1):
+        return
     if current is None or current['confirmed'] is not None or current['revision'] != row['revision']:
         return
     names = list(dict.fromkeys([row['name']] + json.loads(row['aliases'])))
     settings = db.get_settings()
+    previous = json.loads(row.get('checks') or '{}')
+    saved = json.loads(row.get('candidates') or '[]')
+    recent = time.time() - (row.get('checked_at') or 0) < 86400
+    sources = [source for source in (*SOURCES, *EXTERNAL_SOURCES)
+               if not (recent and previous.get(source) == 'Checked')]
+    candidates = list(saved)
+    checks = {source: value for source, value in previous.items() if source in (*SOURCES, *EXTERNAL_SOURCES)}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        sources = list(SOURCES) + list(EXTERNAL_SOURCES)
-        results = list(pool.map(lambda source: search_source(source, names, settings, watchlist_urls(row)) if source in SOURCES else search_external(source, names), sources))
-    candidates = [hit for hits, _ in results for hit in hits]
-    checks = dict(zip(sources, (status for _, status in results)))
+        pending = {pool.submit(search_source, source, names, settings, watchlist_urls(row))
+                   if source in SOURCES else pool.submit(search_external, source, names): source
+                   for source in sources}
+        for future in as_completed(pending):
+            source = pending[future]
+            try:
+                hits, state = future.result()
+            except Exception:
+                hits, state = [], 'Check failed — retry later'
+            if state in ('Checked', 'Not configured'):
+                candidates = [hit for hit in candidates if hit.get('source') != source]
+            known = {(hit.get('source'), hit.get('id')) for hit in candidates}
+            candidates.extend(hit for hit in hits if (hit.get('source'), hit.get('id')) not in known)
+            checks[source] = state
+            # Persist each completed source so a restart/retry keeps its work.
+            with db.get_conn() as c:
+                c.execute('UPDATE performer_watchlist SET candidates=?,checks=?,checked_at=? WHERE id=? AND revision=? AND confirmed IS NULL AND monitored=1',
+                          (json.dumps(candidates), json.dumps(checks), time.time(), row['id'], row['revision']))
+                c.commit()
+    failed = any(value not in ('Checked', 'Not configured') for value in checks.values())
     with db.get_conn() as c:
         c.execute('''UPDATE performer_watchlist SET candidates=?,checks=?,checked_at=?,
             next_check=?,checking=0 WHERE id=? AND revision=? AND confirmed IS NULL''',
-            (json.dumps(candidates),json.dumps(checks),time.time(),time.time()+86400,row['id'],row['revision']))
+            (json.dumps(candidates),json.dumps(checks),time.time(),time.time()+(3600 if failed else 86400),row['id'],row['revision']))
         c.commit()
 
 def start(iafd_search=None):
@@ -293,7 +346,7 @@ def start(iafd_search=None):
             try:
                 with db.get_conn() as c:
                     c.execute('BEGIN IMMEDIATE')
-                    row = c.execute('SELECT * FROM performer_watchlist WHERE confirmed IS NULL AND checking=0 AND next_check<=? ORDER BY next_check,id LIMIT 1', (time.time(),)).fetchone()
+                    row = c.execute('SELECT * FROM performer_watchlist WHERE monitored=1 AND confirmed IS NULL AND checking=0 AND next_check<=? ORDER BY next_check,id LIMIT 1', (time.time(),)).fetchone()
                     if row:
                         row = dict(row)
                         c.execute('UPDATE performer_watchlist SET checking=1 WHERE id=?',(row['id'],)); c.commit()

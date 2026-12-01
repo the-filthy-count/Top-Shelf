@@ -3428,3 +3428,18 @@ if (!customElements.get('ts-local-stash')) {
     disconnectedCallback() { this.controller?.abort(); }
   });
 }
+
+// Retry a failed TPDB CDN image through the bounded same-origin artwork cache.
+// Capture precedes inline fallback handlers, so they run only if this retry fails.
+document.addEventListener('error', event => {
+  const img = event.target;
+  if (!(img instanceof HTMLImageElement) || img.dataset.tpdbRetried) return;
+  let url;
+  try { url = new URL(img.currentSrc || img.src); } catch (_) { return; }
+  if (url.protocol !== 'https:' || url.host !== 'cdn.theporndb.net' ||
+      !/^\/(performer|scene|site)\//.test(url.pathname) || url.search || url.hash) return;
+  event.stopImmediatePropagation();
+  img.dataset.tpdbRetried = '1';
+  img.removeAttribute('crossorigin');
+  img.src = '/api/metadata/tpdb-image?url=' + encodeURIComponent(url.href);
+}, true);

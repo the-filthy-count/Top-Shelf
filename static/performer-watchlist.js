@@ -8,6 +8,7 @@
       return `<a href="${esc(/^www\./i.test(url) ? 'https://' + url : url)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>${esc(suffix)}`;
     }).join('');
   }
+  const selected = new Set();
   let loading = false, loadError = false;
   let items = [], timer, mounted = false, listFilter = '', databaseFilter = '';
   const reviewCandidates = row => row.candidates.filter(hit => !['Coomer', 'IAFD', 'Babepedia'].includes(hit.source));
@@ -17,7 +18,9 @@
       (!listFilter || (listFilter === 'review' && !row.confirmed && matches.length > 0) ||
        (listFilter === 'confirmed' && !!row.confirmed) ||
        (listFilter === 'library' && !!row.in_library) ||
-       (listFilter === 'unmatched' && !row.confirmed && !matches.length));
+       (listFilter === 'unmatched' && status(row) === 'No matches') ||
+       (listFilter === 'failed' && status(row) === 'Search failed') ||
+       (listFilter === 'searching' && status(row) === 'Searching'));
   }
   const host = () => document.getElementById('performerWatchlist');
   async function api(path='', method='GET', body) {
@@ -42,22 +45,26 @@
     window.tsGotoEntity({kind:'performer',name:hit.name,[fields[hit.source]]:hit.id});
   }
   function status(row) {
-    if(row.confirmed) return 'Identified';
-    if(row.checking || !row.checked_at) return 'Checking…';
+    if(row.in_library) return 'In library';
+    if(row.confirmed) return 'Matched';
+    if(row.monitored === 0) return 'Not monitored';
+    if(row.checking || !row.checked_at) return 'Searching';
     if(reviewCandidates(row).length) return 'Needs review';
-    if(Object.values(row.checks).some(s => s !== 'Checked')) return 'Check incomplete';
-    return 'Not found';
+    if(Object.values(row.checks || {}).some(s => !['Checked','Not configured'].includes(s))) return 'Search failed';
+    if(!Object.values(row.checks || {}).includes('Checked')) return 'Search unavailable';
+    return 'No matches';
   }
+
   const sourceLogos = {TPDB:'tpdb', StashDB:'stashdb', FansDB:'fansdb', JAVStash:'javstash', Coomer:'coomer', IAFD:'iafd'};
   const libraryBadge = '<img class="watch-library-logo" src="/static/img/logo.webp" alt="In library" title="Already in your Top-Shelf library">';
   function checkSummary(row) {
     const label = status(row);
-    const state = row.confirmed ? 'identified' : row.checking || !row.checked_at ? 'checking' : reviewCandidates(row).length ? 'review' : 'quiet';
-    const icons = {identified:'fa-check', checking:'fa-circle-notch fa-spin', review:'fa-user-check', quiet:'fa-magnifying-glass'};
+    const state = status(row) === 'Search failed' ? 'error' : row.in_library || row.confirmed ? 'identified' : row.monitored !== 0 && (row.checking || !row.checked_at) ? 'checking' : reviewCandidates(row).length ? 'review' : 'quiet';
+    const icons = {error:'fa-triangle-exclamation', identified:'fa-check', checking:'fa-circle-notch fa-spin', review:'fa-user-check', quiet:'fa-magnifying-glass'};
     const databases = Object.entries(sourceLogos).map(([source, logo]) => {
       const linked = row.linked_profiles?.[source] || (row.confirmed?.source === source ? row.confirmed : null);
       const result = linked ? 'Checked' : row.checks[source];
-      const pending = !linked && !row.confirmed && (!!row.checking || !row.checked_at);
+      const pending = !['Checked','Not configured'].includes(result) && row.monitored !== 0 && !linked && !row.confirmed && (!!row.checking || !row.checked_at);
       const tone = row.confirmed ? (result === 'Checked' ? 'ok' : 'off') : pending ? 'pending' : result === 'Checked' ? 'ok' : result === 'Not configured' ? 'off' : 'error';
       const icon = {pending:'fa-clock',ok:'fa-check',off:'fa-minus',error:'fa-triangle-exclamation'}[tone];
       const count = row.candidates.filter(hit => hit.source === source).length;
@@ -67,7 +74,7 @@
       const tooltip = `${source}: ${linked ? 'Matched — open linked profile' : row.confirmed ? 'Unmatched — further checks stopped' : detail}${!locked && count ? ` · ${count} candidate${count === 1 ? '' : 's'}` : ''}`;
       return `<${linked ? 'a' : 'span'} ${linked ? `href="${esc(sourceUrl(linked))}" target="_blank" rel="noopener noreferrer"` : ''} class="watch-db watch-db--${tone}" title="${esc(tooltip)}" aria-label="${esc(tooltip)}" tabindex="0"><img src="/static/logos/${logo}.webp" alt="${esc(source)}">${locked ? '<span aria-hidden="true"></span>' : `<i class="fa-solid ${icon}" aria-hidden="true"></i>`}<span class="watch-db-count">${locked ? `<i class="fa-solid fa-lock watch-db-lock${linked ? ' watch-db-lock--matched' : ''}" aria-hidden="true"></i>` : String(Math.min(count, 99)).padStart(2, '0')}</span></${linked ? 'a' : 'span'}>`;
     }).join('');
-    return `<div class="watch-checks"><div class="watch-check-heading"><span class="watch-state watch-state--${state}"><i class="fa-solid ${icons[state]}" aria-hidden="true"></i>${label}</span><span class="watch-checked-at">${row.checked_at ? '<i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(new Date(row.checked_at*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})) : 'Awaiting first check'}</span></div><div class="watch-databases">${databases}</div></div>`;
+    return `<div class="watch-checks"><div class="watch-check-heading"><span class="watch-state watch-state--${state}">${state === "checking" ? '<span class="loader loader--message" aria-hidden="true"></span>' : `<i class="fa-solid ${icons[state]}" aria-hidden="true"></i>`}${label}</span><span class="watch-checked-at">${row.checked_at ? '<i class="fa-regular fa-clock" aria-hidden="true"></i> ' + esc(new Date(row.checked_at*1000).toLocaleString(undefined,{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})) : 'Awaiting first check'}</span></div><div class="watch-databases">${databases}</div></div>`;
   }
   async function load() {
     if(!host() || host().hidden || loading) return;
@@ -85,25 +92,18 @@
   function render() {
       hidePhotoPreview();
       const shown = items.filter(visibleRow);
+      for (const id of selected) if (!items.some(row => row.id === id)) selected.delete(id);
+      host().querySelector('[data-selected]').textContent = `${selected.size} selected`;
+      host().querySelectorAll('[data-bulk]').forEach(button => button.disabled = !selected.size);
       host().querySelector('.watch-status').textContent = `${shown.length} / ${items.length} watched`;
       host().querySelectorAll('[data-list-filter]').forEach(input => { input.checked = input.value === listFilter; });
       host().querySelectorAll('[data-db-filter]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.dbFilter === databaseFilter)));
       host().querySelector('.watch-list').innerHTML = shown.length ? shown.map(row => `<article class="watch-row${row.confirmed ? ' watch-row--identified' : reviewCandidates(row).length ? ' watch-row--review' : ''}">
-        <div class="watch-identity"><span class="watch-avatar${row.confirmed ? ' watch-avatar--confirmed' : ''}" role="button" tabindex="0" data-photo-preview title="Enlarge profile picture" aria-label="Enlarge profile picture"><img src="${esc(row.profile_image || '/static/img/profile.webp')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/img/profile.webp'"></span><div class="watch-name"><div class="watch-name-heading"><strong>${row.source_url ? `<a class="watch-name-link" href="${esc(row.source_url)}" target="_blank" rel="noopener noreferrer" title="Open source link">${esc(row.name)}</a>` : esc(row.name)}</strong>${row.in_library ? libraryBadge : ''}</div>${row.aliases?.length ? `<small>${esc(row.aliases.join(', '))}</small>`:''}${row.notes ? `<small>${linkNotes(row.notes)}</small>`:''}</div></div>
+        <div class="watch-identity"><input type="checkbox" data-select="${row.id}" aria-label="Select ${esc(row.name)}" ${selected.has(row.id)?'checked':''}><span class="watch-avatar${row.confirmed ? ' watch-avatar--confirmed' : ''}" role="button" tabindex="0" data-photo-preview title="Enlarge profile picture" aria-label="Enlarge profile picture"><img src="${esc(row.profile_image || '/static/img/profile.webp')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/img/profile.webp'"></span><div class="watch-name"><div class="watch-name-heading"><strong>${row.source_url ? `<a class="watch-name-link" href="${esc(row.source_url)}" target="_blank" rel="noopener noreferrer" title="Open source link">${esc(row.name)}</a>` : esc(row.name)}</strong>${row.in_library ? libraryBadge : ''}</div>${row.aliases?.length ? `<small>${esc(row.aliases.join(', '))}</small>`:''}${row.notes ? `<small>${linkNotes(row.notes)}</small>`:''}</div></div>
         <div>${checkSummary(row)}</div>
-        <div class="watch-actions">${row.confirmed ? `<button data-action="profile" data-id="${row.id}" title="Open profile / Add to library" aria-label="Open profile / Add to library"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i></button>` : `<button data-action="review" data-id="${row.id}" title="Review matches" aria-label="Review ${reviewCandidates(row).length} candidate matches" ${row.candidates.length?'':'disabled'}><i class="fa-solid fa-user-check" aria-hidden="true"></i> <span class="watch-db-count">${String(Math.min(reviewCandidates(row).length, 99)).padStart(2, '0')}</span></button><button data-action="check" data-id="${row.id}" title="Check databases" aria-label="Check databases" ${row.checking?'disabled':''}><i class="fa-solid fa-rotate"></i></button>`}<button data-action="edit" data-id="${row.id}" title="Edit entry" aria-label="Edit entry"><i class="fa-solid fa-pen"></i></button><button data-action="delete" data-id="${row.id}" title="Remove from watchlist" aria-label="Remove from watchlist"><i class="fa-solid fa-xmark"></i></button></div>
-        </article>`).join('') : '<div class="watch-empty"><i class="fa-solid fa-eye" aria-hidden="true"></i><strong>Keep an eye out</strong><p>Add a name above. We’ll check the databases for you.</p></div>';
+        <div class="watch-actions">${row.confirmed || row.library_profile ? `<button data-action="profile" data-id="${row.id}"><i class="fa-solid ${row.in_library?'fa-arrow-up-right-from-square':'fa-circle-plus'}"></i> ${row.in_library?'Open profile':'Add to library'}</button>` : reviewCandidates(row).length ? `<button data-action="review" data-id="${row.id}"><i class="fa-solid fa-user-check"></i> Review matches</button>` : `<button data-action="check" data-id="${row.id}" ${row.checking || row.monitored === 0?'disabled':''}><i class="fa-solid fa-rotate"></i> ${status(row)==='Search failed'?'Retry failed sources':'Check'}</button>`}<button data-action="monitor" data-id="${row.id}" title="${row.monitored===0?'Monitor':'Stop monitoring'}" aria-label="${row.monitored===0?'Monitor':'Stop monitoring'}"><i class="fa-solid ${row.monitored===0?'fa-eye-slash':'fa-eye'}"></i></button><button data-action="edit" data-id="${row.id}" title="Edit entry" aria-label="Edit entry"><i class="fa-solid fa-pen"></i></button><button data-action="delete" data-id="${row.id}" title="Remove from watchlist" aria-label="Remove from watchlist"><i class="fa-solid fa-xmark"></i></button></div>
+        </article>`).join('') : '<div class="watch-empty"><i class="fa-solid fa-eye" aria-hidden="true"></i><strong>Keep an eye out</strong><p>Use Add performer to save a name. We’ll check the databases for you.</p></div>';
       if (items.length && !shown.length) host().querySelector('.watch-list').innerHTML = '<div class="watch-empty">No entries match these filters.</div>';
-  }
-  function edit(row) {
-    const form=host().querySelector('form'); form.dataset.id=row?.id||'';
-    for(const key of ['name','notes','source_url']) form.elements[key].value=row?.[key]||'';
-    form.elements.aliases.value=(row?.aliases||[]).join(', ');
-    const submit = form.querySelector('[type=submit]');
-    submit.innerHTML = `<i class="fa-solid ${row ? 'fa-floppy-disk' : 'fa-circle-plus'}" aria-hidden="true"></i>`;
-    submit.title = row ? 'Save changes' : 'Add to watchlist';
-    submit.setAttribute('aria-label', submit.title);
-    form.elements.name.focus({preventScroll:true});
   }
   function editDetails(row) {
     const fields = [
@@ -193,7 +193,7 @@
   }
   function review(row) {
     const dialog=document.createElement('dialog');dialog.className='watch-review';
-    dialog.innerHTML=`<header><h2>Matches for ${esc(row.name)}</h2><button data-close aria-label="Close">×</button></header><p>Review the profile before confirming. Shared aliases can belong to different people.</p><div class="watch-review-filters"><div class="watch-source-filters" role="group" aria-label="Filter by database"><button type="button" data-source="" aria-pressed="true">All</button>${Object.entries(sourceLogos).map(([source,logo])=>`<button type="button" data-source="${source}" aria-pressed="false" title="${source}" aria-label="${source}" ${row.candidates.some(hit=>hit.source===source)?'':'disabled'}><img src="/static/logos/${logo}.webp" alt="${source}"></button>`).join('')}</div><div class="watch-review-search"><input type="search" data-match-query placeholder="Filter names or aliases…" aria-label="Filter names or aliases"><button type="button" data-photo-filter aria-pressed="false" title="Only candidates with photos" aria-label="Only candidates with photos"><i class="fa-solid fa-image" aria-hidden="true"></i></button><button type="button" data-reset-filters title="Reset filters" aria-label="Reset filters"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button></div><span class="watch-match-count" aria-live="polite"></span></div><div class="watch-candidates">${row.candidates.map((hit,i)=>`<article data-candidate="${i}"><img src="${esc(hit.image || '/static/img/profile.webp')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/img/profile.webp'"><div><strong>${esc(hit.name)}</strong>${hit.in_library ? libraryBadge : ''}<small>${esc(Array.isArray(hit.aliases)?hit.aliases.join(', '):hit.aliases)}</small><button class="watch-profile-button" data-open="${i}" title="View ${esc(hit.source)} profile" aria-label="View ${esc(hit.source)} profile"><img src="/static/logos/${sourceLogos[hit.source] || 'stashdb'}.webp" alt="${esc(hit.source)}"></button> ${`<button data-confirm="${i}" title="${hit.external_only ? 'Save supplementary link' : 'Confirm performer'}" aria-label="${hit.external_only ? 'Save supplementary link' : 'Confirm performer'}"><i class="fa-solid ${hit.external_only ? 'fa-link' : 'fa-check'}" aria-hidden="true"></i></button>`}</div></article>`).join('')}</div><p class="watch-no-matches" hidden>No candidates match these filters.</p><p role="status"></p>`;
+    dialog.innerHTML=`<header><h2>Matches for ${esc(row.name)}</h2><button data-close aria-label="Close">×</button></header><p>Review the profile before confirming. Shared aliases can belong to different people.</p><div class="watch-review-filters"><div class="watch-source-filters" role="group" aria-label="Filter by database"><button type="button" data-source="" aria-pressed="true">All</button>${Object.entries(sourceLogos).map(([source,logo])=>`<button type="button" data-source="${source}" aria-pressed="false" title="${source}" aria-label="${source}" ${row.candidates.some(hit=>hit.source===source)?'':'disabled'}><img src="/static/logos/${logo}.webp" alt="${source}"></button>`).join('')}</div><div class="watch-review-search"><input type="search" data-match-query placeholder="Filter names or aliases…" aria-label="Filter names or aliases"><button type="button" data-photo-filter aria-pressed="false" title="Only candidates with photos" aria-label="Only candidates with photos"><i class="fa-solid fa-image" aria-hidden="true"></i></button><button type="button" data-reset-filters title="Reset filters" aria-label="Reset filters"><i class="fa-solid fa-rotate-left" aria-hidden="true"></i></button></div><span class="watch-match-count" aria-live="polite"></span></div><div class="watch-candidates">${row.candidates.map((hit,i)=>`<article data-candidate="${i}"><img src="${esc(hit.image || '/static/img/profile.webp')}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/img/profile.webp'"><div><strong>${esc(hit.name)}</strong>${hit.in_library ? libraryBadge : ''}<small>${esc((hit.match_reasons || []).join(" · "))}${hit.identity_conflict ? " · Multiple profiles — verify identity" : ""}${hit.name_in_library && !hit.in_library ? " · Name also in library — verify identity" : ""}</small><small>${esc(Array.isArray(hit.aliases)?hit.aliases.join(', '):hit.aliases)}</small><button class="watch-profile-button" data-open="${i}" title="View ${esc(hit.source)} profile" aria-label="View ${esc(hit.source)} profile"><img src="/static/logos/${sourceLogos[hit.source] || 'stashdb'}.webp" alt="${esc(hit.source)}"></button> ${`<button data-confirm="${i}" title="${hit.external_only ? 'Save supplementary link' : 'Confirm performer'}" aria-label="${hit.external_only ? 'Save supplementary link' : 'Confirm performer'}"><i class="fa-solid ${hit.external_only ? 'fa-link' : 'fa-check'}" aria-hidden="true"></i></button>`}</div></article>`).join('')}</div><p class="watch-no-matches" hidden>No candidates match these filters.</p><p role="status"></p>`;
     let selectedSource = '', photosOnly = false;
     const search = dialog.querySelector('[data-match-query]');
     const applyFilters = () => {
@@ -248,14 +248,23 @@
   function mount() {
     if(!mounted){
       mounted=true;
-      host().innerHTML=`<div class="watch-sticky"><form class="watch-form"><label class="watch-field"><span>Name / alias</span><input name="name" placeholder="Name or alias" aria-label="Name or alias" maxlength="150" required></label><label class="watch-field"><span>Other aliases</span><input name="aliases" placeholder="Other aliases, comma separated" aria-label="Additional aliases"></label><label class="watch-field"><span>Source link</span><input name="source_url" type="url" placeholder="Source URL (optional)" aria-label="Source URL" maxlength="2000"></label><label class="watch-field"><span>Notes</span><input name="notes" placeholder="Notes (optional)" aria-label="Notes" maxlength="2000"></label><button type="submit" class="watch-form-icon" title="Add to watchlist" aria-label="Add to watchlist"><i class="fa-solid fa-circle-plus" aria-hidden="true"></i></button><button type="button" class="watch-form-icon" data-cancel title="Clear form" aria-label="Clear form"><i class="fa-solid fa-eraser" aria-hidden="true"></i></button></form><div class="watch-tools"><div class="watch-list-filters" role="group" aria-label="Filter watchlist"><div class="watch-status-toggle" role="radiogroup" aria-label="Watchlist status">${[['','fa-list','All entries'],['review','fa-user-check','Needs review'],['confirmed','fa-circle-check','Confirmed matches'],['unmatched','fa-user-slash','No matches'],['library','','In Top-Shelf library']].map(([value,icon,label])=>`<label title="${label}"><input type="radio" name="watchlist-status" data-list-filter value="${value}" aria-label="${label}" ${value === listFilter ? 'checked' : ''}><span>${value === 'library' ? '<img src="/static/img/favicon.ico" alt="" aria-hidden="true">' : `<i class="fa-solid ${icon}" aria-hidden="true"></i>`}</span></label>`).join('')}</div>${Object.entries(sourceLogos).filter(([source])=>!['Coomer','Babepedia'].includes(source)).map(([source,logo])=>`<button type="button" data-db-filter="${source}" title="Matches on ${source}" aria-label="Matches on ${source}" aria-pressed="false"><img src="/static/logos/${logo}.webp" alt=""></button>`).join('')}</div><span class="watch-status" role="status"></span><button data-all title="Check all" aria-label="Check all"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div></div><div class="watch-list"></div>`;
+      host().innerHTML=`<div class="watch-sticky"><div class="watch-tools"><div class="watch-list-filters" role="group" aria-label="Filter watchlist"><div class="watch-status-toggle" role="radiogroup" aria-label="Watchlist status">${[['','fa-list','All entries'],['review','fa-user-check','Needs review'],['confirmed','fa-circle-check','Confirmed matches'],['unmatched','fa-user-slash','No matches'],['library','','In Top-Shelf library'],['failed','fa-triangle-exclamation','Search failed'],['searching','fa-clock','Searching']].map(([value,icon,label])=>`<label title="${label}"><input type="radio" name="watchlist-status" data-list-filter value="${value}" aria-label="${label}" ${value === listFilter ? 'checked' : ''}><span>${value === 'library' ? '<img src="/static/img/favicon.ico" alt="" aria-hidden="true">' : `<i class="fa-solid ${icon}" aria-hidden="true"></i>`}</span></label>`).join('')}</div>${Object.entries(sourceLogos).filter(([source])=>!['Coomer','Babepedia'].includes(source)).map(([source,logo])=>`<button type="button" data-db-filter="${source}" title="Matches on ${source}" aria-label="Matches on ${source}" aria-pressed="false"><img src="/static/logos/${logo}.webp" alt=""></button>`).join('')}</div><button data-add><i class="fa-solid fa-plus"></i> Add performer</button><span class="watch-status" role="status"></span><button data-all title="Check all" aria-label="Check all"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div><div class="watch-bulk"><button data-select-visible>Select visible</button><button data-clear-selection>Clear selection</button><span data-selected></span><button data-bulk="check">Check</button><button data-bulk="monitor">Monitor</button><button data-bulk="unmonitor">Stop monitoring</button><button data-bulk="remove">Remove</button></div></div><div class="watch-list"></div>`;
       host().querySelectorAll('[data-list-filter]').forEach(input => input.onchange = () => {listFilter = input.value; render();});
       host().querySelectorAll('[data-db-filter]').forEach(button => button.onclick = () => {databaseFilter = databaseFilter === button.dataset.dbFilter ? '' : button.dataset.dbFilter; render();});
-      const form=host().querySelector('form');
-      form.onsubmit=async event=>{event.preventDefault();const button=form.querySelector('[type=submit]');button.disabled=true;try{const data=Object.fromEntries(new FormData(form));data.aliases=data.aliases.split(',').map(s=>s.trim()).filter(Boolean);await api(form.dataset.id?'/'+form.dataset.id:'',form.dataset.id?'PUT':'POST',data);edit(null);await load();}catch(e){host().querySelector('.watch-status').textContent=e.message;}finally{button.disabled=false;}};
-      host().querySelector('[data-cancel]').onclick=()=>edit(null);
+      host().querySelector('[data-add]').onclick=()=>openAdd();
+      host().querySelector('[data-select-visible]').onclick=()=>{items.filter(visibleRow).forEach(row=>selected.add(row.id));render();};
+      host().querySelector('[data-clear-selection]').onclick=()=>{selected.clear();render();};
+      host().querySelectorAll('[data-bulk]').forEach(button=>button.onclick=async()=>{
+        const ids=[...selected], action=button.dataset.bulk;
+        if(action==='remove' && !await window.tsConfirm(`Remove ${ids.length} watchlist entries? Library files are kept.`,{confirm:'Remove'}))return;
+        button.disabled=true;
+        try {await api('/bulk','POST',{ids,action});selected.clear();await load();}
+        catch(e){window.toast?.(e.message,{kind:'error'});}
+        finally {render();}
+      });
       host().querySelector('[data-all]').onclick=async()=>{try{await api('/check','POST');await load();}catch(e){host().querySelector('.watch-status').textContent=e.message;}};
       const list=host().querySelector('.watch-list');
+      list.addEventListener('change',event=>{const input=event.target.closest('[data-select]');if(!input)return;const id=+input.dataset.select;if(input.checked)selected.add(id);else selected.delete(id);render();});
       list.addEventListener('pointerover',event=>{const avatar=event.target.closest('[data-photo-preview]');if(avatar&&event.pointerType!=='touch'&&!avatar.contains(event.relatedTarget))previewPhoto(avatar);});
       list.addEventListener('pointerout',event=>{const avatar=event.target.closest('[data-photo-preview]');if(avatar&&!avatar.contains(event.relatedTarget))hidePhotoPreview();});
       list.addEventListener('keydown',event=>{const avatar=event.target.closest('[data-photo-preview]');if(avatar&&['Enter',' '].includes(event.key)){event.preventDefault();previewPhoto(avatar,true);}});
@@ -266,10 +275,11 @@
         const button=event.target.closest('[data-action]');if(!button)return;
         const row=items.find(r=>r.id===+button.dataset.id);if(!row)return;
         const action=button.dataset.action;
+        if(action==='monitor'){try{await api('/bulk','POST',{ids:[row.id],action:row.monitored===0?'monitor':'unmonitor'});await load();}catch(e){window.toast?.(e.message,{kind:'error'});}return;}
         if(action==='edit')return editDetails(row);
-        if(action==='profile')return row.confirmed?.external_only ? editDetails(row) : profile(row.confirmed);
+        if(action==='profile')return row.confirmed?.external_only ? editDetails(row) : profile(row.confirmed || row.library_profile);
         if(action==='review')return review(row);
-        if(action==='delete'&&!confirm(`Remove ${row.name} from the watchlist? This does not delete library files.`))return;
+        if(action==='delete'&&!await window.tsConfirm(`Remove ${row.name} from the watchlist? This does not delete library files.`,{confirm:'Remove'}))return;
         button.disabled=true;
         try{await api(`/${row.id}${action==='check'?'/check':''}`,action==='check'?'POST':'DELETE');await load();}catch(e){host().querySelector('.watch-status').textContent=e.message;button.disabled=false;}
       };
@@ -304,6 +314,7 @@
         await api('', 'POST', data);
         dialog.close();
         window.toast?.('Added to Watchlist');
+        await load();
       } catch (error) {
         form.querySelector('[role=status]').textContent = error.message;
         button.disabled = false;

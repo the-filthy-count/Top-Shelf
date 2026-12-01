@@ -232,3 +232,25 @@ class WatchlistAPITests(unittest.TestCase):
         row={'linked_profiles':{'Coomer':{'url':'https://site1.coomer.com.co/onlyfans/user/bella'}}}
         self.assertEqual(watch.profile_image(row),'https://img.coomer.st/icons/onlyfans/bella')
         self.assertEqual(watch.profile_image({'linked_profiles':{'Coomer':{'url':'https://untrusted.example/onlyfans/user/bella'}}}),'')
+
+    def test_library_profile_links_and_match_evidence(self):
+        first = api.add({'name':'Canonical'})['id']
+        self.conn.execute("INSERT INTO favourite_entities(kind,match_fansdb_id) VALUES('performer','known')")
+        hit = {'source':'FansDB','id':'known','name':'Canonical',
+               'urls':['https://onlyfans.com/canonical/']}
+        self.conn.execute('UPDATE performer_watchlist SET candidates=? WHERE id=?', (json.dumps([hit]), first))
+        self.conn.commit()
+        second = api.add({'name':'Another Alias','source_url':'https://www.onlyfans.com/canonical/trial/abc'})['id']
+        rows = {r['id']:r for r in api.listing()['items']}
+        self.assertTrue(rows[second]['in_library'])
+        self.assertIsNone(rows[second]['confirmed'])
+        self.assertIsNone(rows[first]['library_profile'])
+        self.assertEqual(rows[first]['candidates'][0]['match_reasons'], ['Name'])
+
+    def test_ambiguous_source_profiles_are_flagged_not_confirmed(self):
+        identity = api.add({'name':'Shared Alias'})['id']
+        hits = [{'source':'TPDB','id':str(i),'name':'Shared Alias'} for i in (1,2)]
+        self.conn.execute('UPDATE performer_watchlist SET candidates=? WHERE id=?', (json.dumps(hits), identity))
+        row = api.listing()['items'][0]
+        self.assertTrue(all(hit['identity_conflict'] for hit in row['candidates']))
+        self.assertIsNone(row['confirmed'])

@@ -1430,6 +1430,8 @@ from magpie_integration import router as magpie_router
 app.include_router(magpie_router)
 from app.api.performer_watchlist import router as performer_watchlist_router
 app.include_router(performer_watchlist_router)
+from app.api.tpdb_artwork import router as tpdb_artwork_router
+app.include_router(tpdb_artwork_router)
 
 # NOTE: GZipMiddleware was tried here as a first-load optimisation but
 # reverted — Starlette's implementation runs zlib synchronously on the
@@ -28882,7 +28884,7 @@ def api_performer_bio_field(payload: dict = Body(...)):
 
 
 @app.get("/api/performers/custom-image")
-async def api_performers_custom_image(row_id: int):
+def api_performers_custom_image(row_id: int):
     p = _performers_custom_ref_resolve(row_id)
     if not p:
         return JSONResponse({"error": "No saved reference image"}, status_code=404)
@@ -28895,7 +28897,7 @@ async def api_performers_custom_image(row_id: int):
 
 
 @app.get("/api/performers/iafd-image")
-async def api_performers_iafd_image(
+def api_performers_iafd_image(
     row_id: int,
     i: int = Query(0, ge=0),
     v: str | None = None,  # cache-bust token (ignored; changes when scrape updates files)
@@ -28926,7 +28928,7 @@ async def api_performers_iafd_image(
 
 
 @app.get("/api/performers/poster-image")
-async def api_performers_poster_image(row_id: int, kind: str = "secondary"):
+def api_performers_poster_image(row_id: int, kind: str = "secondary"):
     """Serve a cached performer poster image for popup background overlay.
 
     kind=primary  — local library poster (may not exist)
@@ -32166,7 +32168,7 @@ async def api_favourites_movie_back(row_id: int):
 
 
 @app.get("/api/favourites/movie-poster")
-async def api_favourites_movie_poster(path: str):
+def api_favourites_movie_poster(path: str):
     """Serve a movie image file (poster, fanart) by absolute path — only if under a library root."""
     p = Path(path)
     if not p.is_file():
@@ -32180,7 +32182,7 @@ async def api_favourites_movie_poster(path: str):
 
 
 @app.get("/api/favourites/folder-poster")
-async def api_favourites_folder_poster(row_id: int):
+def api_favourites_folder_poster(row_id: int):
     """Read-only: original local poster.jpg / folder.jpg (full size).
 
     Accepts performer, movie, JAV release, AND studio rows — studios can have a
@@ -32198,7 +32200,7 @@ async def api_favourites_folder_poster(row_id: int):
 
 
 @app.get("/api/favourites/studio-poster")
-async def api_favourites_studio_poster(row_id: int):
+def api_favourites_studio_poster(row_id: int):
     """Serve the cached studio poster from
     `metadata/studios/{id}/{id}_poster.jpg`. Lazy-imports from the
     library folder's `poster.jpg`/`folder.jpg` on first access via
@@ -33861,7 +33863,7 @@ def api_favourites_image_search(row_id: int):
 
 
 @app.get("/api/favourites/folder-image")
-async def api_favourites_folder_image(row_id: int, name: str):
+def api_favourites_folder_image(row_id: int, name: str):
     """Serve a named image file from a studio folder. Path-safe: the
     name must be a bare filename (no separators, no traversal) with an
     allowed image extension, and the resolved file must live directly
@@ -47207,22 +47209,9 @@ def prowlarr_search_endpoint(
             r for r in merged
             if _prowlarr_release_matches_queries(r.get("title") or "", queries)
         ]
-    try:
-        studio_idx, perf_idx = db._build_library_match_indexes()
-        from app.core.release_match_index import build_matcher
-        match_release = build_matcher(studio_idx, perf_idx, db._tokenize_for_match,
-                                      db._normalize_release_for_match, db._library_guess_from_release_name)
-        for r in merged:
-            title = (r.get("title") or "").strip()
-            if not title:
-                continue
-            m = match_release(title)
-            r["match"] = {
-                "studio": m.get("studio"),
-                "performers": (m.get("performers") or [])[:3],
-            }
-    except Exception:
-        pass
+    # Library badges are optional; a slow NAS database must not hold releases.
+    from app.core.prowlarr_badges import enrich
+    merged = enrich(merged, db)
     # Re-sort after merging queries so recency holds across query batches.
     merged.sort(key=_prowlarr_result_sort_key)
     return {"results": merged, "partial": bool(next_cursor),
