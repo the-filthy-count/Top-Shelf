@@ -1603,6 +1603,7 @@
         ${dbLinkSlot}
         ${bulkBtn}
         <button type="button" class="btn-icon" onclick="event.stopPropagation(); queueEnterFolder('${pathAttr.replace(/'/g, "\\'")}')" title="Open"><i class="fa-solid fa-arrow-right"></i></button>
+        ${isVirtual ? '' : '<a class="btn-icon qi-folder-profile" hidden title="Open matching profile" aria-label="Open matching profile" onclick="event.stopPropagation()"><i class="fa-solid fa-address-card" aria-hidden="true"></i></a>'}
       </div>
     </div>`;
   }
@@ -3211,7 +3212,29 @@
     });
     container.classList.toggle('qi-folder-dblinks-empty', shown === 0);
   }
+  async function _hydrateQueueFolderProfiles() {
+    const tiles = [...document.querySelectorAll('#queueList [data-folder-path]')].filter(tile => tile.querySelector('.qi-folder-profile'));
+    for (let i = 0; i < tiles.length; i += 200) {
+      const batch = tiles.slice(i, i + 200);
+      try {
+        const response = await fetch('/api/queue/folder-profiles', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({paths:batch.map(tile=>tile.dataset.folderPath)}), signal:AbortSignal.timeout(15000)});
+        if (!response.ok) continue;
+        const {profiles} = await response.json();
+        batch.forEach(tile => {
+          const profile = profiles?.[tile.dataset.folderPath];
+          const link = tile.querySelector('.qi-folder-profile');
+          if (!profile || !tile.isConnected) return;
+          link.href = profile.url;
+          link.title = `Open profile: ${profile.name}`;
+          link.setAttribute('aria-label', link.title);
+          link.hidden = false;
+        });
+      } catch (_) { /* Leave unlinked folders without a profile action. */ }
+    }
+  }
+
   async function _hydrateQueueFolderKinds() {
+    _hydrateQueueFolderProfiles();
     const mountGen = _queueLoadGen;
     const slots = Array.from(document.querySelectorAll('#queueList .qi-folder-svg[data-folder-kind-lookup]'));
     if (!slots.length) return;

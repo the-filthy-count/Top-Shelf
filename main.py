@@ -7919,6 +7919,29 @@ def _group_video_into_hint_subfolder(
     return dest, new_filename
 
 
+@app.post("/api/queue/folder-profiles")
+def queue_folder_profiles(payload: dict = Body(...)):
+    from app.core.presort_links import resolve as resolve_presort
+    paths = payload.get("paths", [])
+    if not isinstance(paths, list) or len(paths) > 200:
+        raise HTTPException(400, "At most 200 folder paths required")
+    root_value = db.get_settings().get("source_dir")
+    if not root_value:
+        return {"profiles": {}}
+    root = Path(root_value).expanduser().resolve()
+    profiles = {}
+    for value in paths:
+        if not isinstance(value, str) or value.startswith('@'):
+            continue
+        folder = (root / value).resolve()
+        if folder == root or not folder.is_relative_to(root):
+            continue
+        row = resolve_presort(db, folder)
+        if row and not row.get('ambiguous') and not row.get('unavailable'):
+            profiles[value] = {"url": f"/{row['kind']}/{int(row['id'])}", "name": row['folder_name']}
+    return {"profiles": profiles}
+
+
 def _presort_library_performer(video: Path | None, settings: dict, kind: str = "performer"):
     """Resolve queue ancestors uniquely; these are local routing hints, not credits."""
     root = (settings.get("source_dir") or "").strip()
