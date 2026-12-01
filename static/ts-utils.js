@@ -709,6 +709,52 @@ function _libraryMatchSpan(matchedText) {
   return `<span class="qs-match">${safe}</span>`;
 }
 
+// Release-only vice highlighting. Match configured tag names, never provider IDs.
+let _releaseViceRegex = null;
+let _releaseViceLoad = null;
+let _releaseViceChecked = 0;
+function _buildReleaseViceRegex(vices) {
+  const phrases = new Set();
+  for (const vice of Array.isArray(vices) ? vices : []) {
+    for (const tag of Array.isArray(vice.tags) ? vice.tags : []) {
+      const name = String(typeof tag === 'string' ? tag : tag?.name || '').trim();
+      if (name) phrases.add(name.toLocaleLowerCase());
+    }
+  }
+  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const alternatives = [...phrases].sort((a,b)=>b.length-a.length).map(name =>
+    name.split(/[\s._-]+/u).filter(Boolean).map(escape).join('[\\s._-]+')).filter(Boolean);
+  return alternatives.length ? new RegExp('(?<![\\p{L}\\p{N}])(?:' + alternatives.join('|') + ')(?![\\p{L}\\p{N}])', 'giu') : null;
+}
+function _loadReleaseViceTags() {
+  if (_releaseViceLoad || Date.now() - _releaseViceChecked < 60000) return;
+  _releaseViceChecked = Date.now();
+  _releaseViceLoad = fetch('/api/vices', {signal:AbortSignal.timeout(10000)})
+    .then(response => { if (!response.ok) throw Error('Vice tags unavailable'); return response.json(); })
+    .then(data => {
+      _releaseViceRegex = _buildReleaseViceRegex(data.vices);
+      document.querySelectorAll('.ts-prowlarr-title,.rss-tile-title,.dl-pr-title').forEach(node => {
+        node.innerHTML = _releaseTitleHighlight(node.textContent,
+          node.matches('.ts-prowlarr-title') ? esc : _libraryHighlight);
+      });
+    })
+    .catch(() => { /* Optional decoration must not hold up search results. */ })
+    .finally(() => { _releaseViceLoad = null; });
+}
+function _releaseTitleHighlight(text, renderPlain = _libraryHighlight) {
+  _loadReleaseViceTags();
+  const value = String(text ?? '');
+  if (!_releaseViceRegex) return renderPlain(value);
+  _releaseViceRegex.lastIndex = 0;
+  let html = '', cursor = 0, match;
+  while ((match = _releaseViceRegex.exec(value)) !== null) {
+    html += renderPlain(value.slice(cursor, match.index));
+    html += '<span class="release-vice-tag" style="color:#ff6b1a">' + esc(match[0]) + '</span>';
+    cursor = match.index + match[0].length;
+  }
+  return html + renderPlain(value.slice(cursor));
+}
+
 function _libraryHighlight(text) {
   if (text == null) return '';
   const s = String(text);
@@ -1720,7 +1766,7 @@ window.countryFlagHtml = function (raw, extraClass) {
       return `<div class="ts-prowlarr-row${queuedClass}" data-row-idx="${i}">
           <div class="ts-prowlarr-cell">${studioLogo}</div>
           <div class="ts-prowlarr-cell-name">
-            <div class="ts-prowlarr-title" title="${_esc(rel.title || '')}">${_esc(rel.title || 'Untitled')}</div>
+            <div class="ts-prowlarr-title" title="${_esc(rel.title || '')}">${_releaseTitleHighlight(rel.title || 'Untitled', _esc)}</div>
             <div class="ts-prowlarr-meta"><span>${_esc(meta)}</span>${qualityPills}${queuedPill}</div>
           </div>
           <div class="ts-prowlarr-cell ts-prowlarr-cell-headshots">${headshotSlot}</div>

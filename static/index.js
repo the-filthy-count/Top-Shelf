@@ -419,7 +419,7 @@ const DL_SEARCH_MODE_KEY = 'ts_downloads_search_mode';
           ${favHeart}
           <div class="rss-tile-overlay">
               ${meta ? `<div class="rss-tile-meta">${esc(meta)}</div>` : ''}
-              <div class="rss-tile-title">${(typeof _libraryHighlight === 'function') ? _libraryHighlight(cleanTitle) : esc(cleanTitle)}</div>
+              <div class="rss-tile-title">${_releaseTitleHighlight(cleanTitle)}</div>
           </div>
           <button type="button" class="${grabClass}" title="${releaseCount > 1 ? releaseCount + ' releases' : 'Download'}" onclick="event.stopPropagation();openRssTilePopup(${tileIdx})"><i class="fa-solid fa-download"></i></button>${releaseCount > 1 ? `<div style="position:absolute;top:calc(50% - 42px);left:calc(50% + 18px);background:rgba(var(--brand-purple-rgb),0.7);color:#fff;font-size:var(--text-small);font-family:var(--mono);border-radius:10px;padding:1px 5px;pointer-events:none;z-index:3;opacity:0;transition:opacity 0.18s" class="rss-tile-count-badge">${releaseCount}</div>` : ''}
           ${carousel}
@@ -655,7 +655,7 @@ const DL_SEARCH_MODE_KEY = 'ts_downloads_search_mode';
         return `<div class="dl-pr-row">
           <div class="dl-pr-cell">${studioLogo}</div>
           <div class="dl-pr-cell-name">
-            <div class="dl-pr-title" title="${esc(res.title)}">${(typeof _libraryHighlight === 'function') ? _libraryHighlight(spaceifyReleaseName(res.title)) : esc(spaceifyReleaseName(res.title))}</div>
+            <div class="dl-pr-title" title="${esc(res.title)}">${_releaseTitleHighlight(spaceifyReleaseName(res.title))}</div>
             <div class="dl-pr-meta">${esc(meta)}</div>
           </div>
           <div class="dl-pr-cell dl-pr-cell-headshots">${headshotSlot}</div>
