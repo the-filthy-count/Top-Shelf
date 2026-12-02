@@ -536,7 +536,7 @@
       var done = Math.max(0, parseInt(data.pipeline_done, 10) || 0);
       _emit("pipeline", {
         slot: "pipeline",
-        label: data.pipeline_phase || (total > 0 ? "Matching" : "Preparing files"),
+        label: "Pipeline",
         iconHtml: '<i class="fa-solid fa-magnifying-glass"></i>',
         pct: total > 0 ? (done / total) * 100 : 0,
         indeterminate: total <= 0,
