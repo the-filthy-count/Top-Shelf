@@ -6936,6 +6936,11 @@
     const origHtml = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = '<span class="loader loader--btn" role="status" aria-label="Loading"></span> <span class="btn-label">Queueing…</span>'; }
 
+    const showFailure = message => {
+      const status = document.getElementById('bulkFolderStatus');
+      if (status) { status.textContent = message; status.style.color = '#ff8b8b'; status.setAttribute('role','alert'); }
+      window.toast?.(message, {kind:'error'});
+    };
     try {
       const r = await fetch('/api/file/manual/bulk-folder', {
         method: 'POST',
@@ -6950,7 +6955,7 @@
       let d = {};
       try { d = await r.json(); } catch(_) { d = {}; }
       if (!r.ok || d.error) {
-        window.toast && window.toast(`Bulk sort failed: ${d.error || (r.status + ' ' + r.statusText)}`, { kind: 'error' });
+        showFailure(`Bulk sort failed: ${d.error || d.detail || (r.status + ' ' + r.statusText)}`);
         if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
         return;
       }
@@ -6964,7 +6969,26 @@
       // drain. Close immediately, surface the queued count, and let
       // the queue rows themselves track per-file progress.
       if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-      closeBulkFolderSort();
+      if (!errCount && Number(d.queued) > 0) {
+        closeBulkFolderSort();
+      } else {
+        const accepted = new Set((d.positions || []).map(item => item.filename));
+        const errors = new Map((d.errors || []).map(item => [item.filename, item.error]));
+        rows.forEach((row, index) => {
+          const node = modal.querySelector(`[data-row-idx="${index}"]`);
+          const status = node?.querySelector('.bulk-folder-row-status');
+          if (accepted.has(row.filename)) {
+            row.done = true; row.selected = false;
+            const check = node?.querySelector('input[type="checkbox"]');
+            if (check) { check.checked = false; check.disabled = true; }
+            if (status) { status.textContent = 'Queued'; status.className = 'bulk-folder-row-status is-success'; }
+          } else if (errors.has(row.filename) && status) {
+            status.textContent = errors.get(row.filename);
+            status.className = 'bulk-folder-row-status is-error';
+          }
+        });
+        showFailure(`${d.queued || 0} queued; ${errCount || 'remaining'} file(s) not queued. Review the row errors and retry the remaining selection.`);
+      }
 
       if (errCount) {
         const firstErr = d.errors[0];
@@ -6991,7 +7015,7 @@
       if (window.TsActivity && window.TsActivity.refresh) window.TsActivity.refresh();
     } catch (e) {
       console.error('bulk-folder submit failed:', e);
-      window.toast && window.toast('Bulk sort failed: ' + (e.message || e), { kind: 'error' });
+      showFailure('Could not confirm bulk submission: ' + (e.message || e) + '. Check queue activity before retrying.');
       if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
     }
   }

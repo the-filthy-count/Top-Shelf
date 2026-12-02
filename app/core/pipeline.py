@@ -41,6 +41,7 @@ class ProcessingPipeline:
         adopt_processing(self.job_id)
         provider_scope = defer_waits()
         provider_scope.__enter__()
+        desired = {}
         result = {"status": "error", "error": "Worker interrupted before completion"}
         try:
             settings = await asyncio.to_thread(db.get_settings)
@@ -119,6 +120,14 @@ class ProcessingPipeline:
                 provider_scope.__exit__(None, None, None)
                 release_processing()
                 self.job_id = None
+        if desired.get('filing_mode') and result.get('status') in ('error', 'no_dir', 'unmatched', 'review'):
+            reason = result.get('error') or {
+                'no_dir':'No eligible filing destination; check the linked library folder.',
+                'unmatched':'No confirmed match; review this file in Unmatched.',
+                'review':'Conflicting or incomplete information; review this file in Unmatched.',
+            }.get(result.get('status'), 'Filing failed; review this file in Unmatched.')
+            await asyncio.to_thread(db.notification_add, 'error',
+                f"Manual filing needs attention: {filename} — {reason}", ttl_seconds=86400)
         return result
 
     async def run_pipeline(self, filenames: list = None, options=None) -> dict:
