@@ -2829,7 +2829,13 @@
       //: If this was the file currently selected for search/confirm,
       //: drop that state so the now-orphaned panel doesn't stay docked.
       if (_qSelectedFile === filename) { clearSelectedFile(); clearSearch(); }
-      loadQueue({ preserveView: true });
+      const cached = queueMode === 'movies' ? _movieQueuePayload : _sceneQueuePayload;
+      if (cached?.files) {
+        cached.files = cached.files.filter(file => file.filename !== filename);
+        if (queueMode === 'movies') _applyMovieQueuePayload(cached, true);
+        else _applySceneQueuePayload(cached, true);
+      }
+      await loadQueue({ preserveView: true, force: true });
       loadQueueStats();
       if (d.deleted) window.toast('File deleted.');
     } catch (e) {
@@ -4927,7 +4933,7 @@
   }
   function _qsRenderStoredMatchRow(idx) {
     const m = _qStoredMatchScene || {};
-    const thumbSrc = m.image || '/static/img/missing.webp';
+    const thumbSrc = m.image || (_qSelectedFile ? '/api/queue/preview?filename=' + encodeURIComponent(_qSelectedFile) : '/static/img/missing.webp');
     const thumb = `<img src="${thumbSrc}" onclick="event.stopPropagation();openQueueImageOverlay(this.src)" style="width:140px;height:80px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block;flex-shrink:0" onerror="this.onerror=null;this.src='/static/img/missing.webp'" loading="lazy">`;
     const srcLabel = esc(m.source || '');
     const sourceLogo = queueSourceLogo(m.source);
@@ -5080,7 +5086,7 @@
         // 140×80 slot — avoids the jarring empty frame when a DB row
         // genuinely has no image (common on IAFD results). Shrunk from
         // 160×90 to give the 2-col layout more text room.
-        const thumbSrc = row.image || '/static/img/missing.webp';
+        const thumbSrc = row.image || (_qSelectedFile ? '/api/queue/preview?filename=' + encodeURIComponent(_qSelectedFile) : '/static/img/missing.webp');
         const thumb = `<img src="${thumbSrc}" onclick="event.stopPropagation();openQueueImageOverlay(this.src)" style="width:140px;height:80px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block;flex-shrink:0" onerror="this.onerror=null;this.src='/static/img/missing.webp'" loading="lazy">`;
         // Backend emits `source: "TPDB"` (see main.py:7397) — the prior
         // `'ThePornDB'` check never matched, so TPDB rows fell through

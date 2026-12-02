@@ -3177,6 +3177,43 @@ def _library_index_probe_needed(row: dict, vpath: Path) -> bool:
         return True
 
 
+def _library_video_has_image(video: Path) -> bool:
+    return any(video.with_name(video.stem + suffix + ext).is_file()
+               for suffix in ("", "-thumb", "-poster", "-fanart")
+               for ext in (".jpg", ".jpeg", ".png", ".webp"))
+
+
+def _library_export_missing_thumb(video: Path) -> bool:
+    """Generate a sidecar without replacing artwork created by another worker."""
+    if _library_video_has_image(video):
+        return False
+    import tempfile
+    destination = video.with_name(video.stem + "-thumb.jpg")
+    try:
+        with tempfile.NamedTemporaryFile(dir=video.parent, prefix=".thumb-", suffix=".jpg", delete=False) as output:
+            temporary = Path(output.name)
+        try:
+            generated = _generate_queue_thumb_unlocked(video, temporary, 5.0)
+            if not generated:
+                generated = _generate_queue_thumb_unlocked(video, temporary, 0.0)
+            if not generated or not temporary.stat().st_size:
+                emit(f"LIBRARY INDEX thumbnail unavailable: {video}")
+                return False
+            if _library_video_has_image(video):
+                return False
+            # Exclusive creation: never overwrite a newly downloaded sidecar.
+            os.link(temporary, destination)
+            _ensure_library_filed_permissions(destination)
+            return True
+        finally:
+            temporary.unlink(missing_ok=True)
+    except FileExistsError:
+        return False
+    except OSError as exc:
+        emit(f"LIBRARY INDEX thumbnail failed: {video}: {exc}")
+        return False
+
+
 def _library_index_heavy_task(item: dict) -> dict:
     """Subprocess-heavy work for one video (phash and/or ffprobe). Index job runs this sequentially."""
     vpath = Path(item["path_str"])
@@ -3187,6 +3224,8 @@ def _library_index_heavy_task(item: dict) -> dict:
         "phash_err": None,
         "probe": None,
     }
+    if item.get("need_thumb"):
+        _library_export_missing_thumb(vpath)
     if item.get("need_phash"):
         try:
             from library_reconcile import refresh
@@ -8378,6 +8417,18 @@ def _track_filing_in_progress(filename: str):
             _filing_in_progress.discard(filename)
 
 
+def _scene_extracted_thumb(filename: str) -> str:
+    """Prefer the middle cached filmstrip frame; extract only when needed."""
+    paths = [_queue_thumb_path(filename, i) for i in range(QUEUE_THUMB_COUNT)]
+    paths = [path for path in paths if path.is_file() and path.stat().st_size]
+    if not paths:
+        paths = _ensure_queue_thumbs(filename)
+    if not paths:
+        return ""
+    raw = paths[len(paths) // 2].read_bytes()
+    return "data:image/jpeg;base64," + base64.b64encode(raw).decode("ascii")
+
+
 def file_scene_from_match(video: Path, scene: dict, source: str = "") -> dict:
     """
     File a video using a scene dict (stash-box shape).
@@ -8685,6 +8736,12 @@ def _file_scene_from_match_impl(video: Path, scene: dict, source: str = "") -> d
     date = plan["date"]
     images = plan["images"]
     thumb_data_url = plan.get("thumb_data_url") or ""
+    if not thumb_data_url and not best_image_url(images):
+        try:
+            thumb_data_url = _scene_extracted_thumb(filename)
+        except (OSError, ValueError) as exc:
+            emit(f"  Thumb: extracted frame unavailable ({exc})")
+
     plot_text = plan.get("details") or ""
     tag_names = plan.get("tags") or []
     title = plan["title"]
@@ -37733,6 +37790,7 @@ def run_library_index_job(*, retry_roots=None, retry_attempt=0) -> None:
                     "row_id": int(row["id"]),
                     "need_phash": need_phash,
                     "need_probe": need_probe,
+                    "need_thumb": not _library_video_has_image(vpath),
                     "probe_snap": _library_index_row_probe_snapshot(row),
                 }
             )
@@ -37742,7 +37800,7 @@ def run_library_index_job(*, retry_roots=None, retry_attempt=0) -> None:
 
         heavy_tasks: list[dict] = []
         for p in plans:
-            if not p["need_phash"] and not p["need_probe"]:
+            if not p["need_phash"] and not p["need_probe"] and not p["need_thumb"]:
                 continue
             t: dict = {
                 "dest_str": p["dest_str"],
@@ -37750,6 +37808,7 @@ def run_library_index_job(*, retry_roots=None, retry_attempt=0) -> None:
                 "row_id": p["row_id"],
                 "need_phash": p["need_phash"],
                 "need_probe": p["need_probe"],
+                "need_thumb": p["need_thumb"],
             }
             if p["need_probe"]:
                 t["row_for_probe"] = p["probe_snap"]
