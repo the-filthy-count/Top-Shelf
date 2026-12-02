@@ -343,6 +343,7 @@
     font-size: var(--text-body);
     letter-spacing: 0.02em;
   }
+  .queue-section .qi-folder-bulk-action { margin-left: auto; flex-shrink: 0; }
   .queue-section .qi-crumb {
     background: transparent;
     border: 1px solid transparent;
@@ -952,6 +953,19 @@
   /* no_dir chip: file matched a scene but has nowhere to land. Amber
    * palette to distinguish from the red error chip (real failure) and
    * the pink TPDB/StashDB match-link badge. */
+  #manualSceneActions { display:flex; align-items:center; gap:6px; flex-shrink:0; }
+  #manualSceneActions[hidden] { display:none; }
+  #manualSceneActions button { width:36px; min-width:36px; height:36px; padding:0; display:inline-flex; align-items:center; justify-content:center; }
+  #manualSceneActions .qi-delete-btn { color:#ff8b8b; }
+  #manualSceneActions .btn-run-file { color:#22c55e; }
+  #manualSceneActions .queue-phash-fa { color:#64b5f6; }
+  @media(max-width:900px) { #manualSceneActions { flex-wrap:wrap; flex-shrink:1; } }
+  .queue-review-dialog { position:fixed; inset:0; margin:auto; width:min(520px,calc(100vw - 32px)); box-sizing:border-box; padding:24px; background:#181a1b; color:var(--text,#eee); border:1px solid #ffffff26; border-radius:14px; }
+  .queue-review-dialog::backdrop { background:#0009; }
+  .queue-review-dialog p { line-height:1.6; }
+  .queue-review-reason { white-space:pre-line; overflow-wrap:anywhere; }
+  .queue-review-dialog footer { display:flex; justify-content:flex-end; gap:10px; margin-top:20px; }
+  .queue-review-dialog button { padding:10px 14px; }
   .queue-section .qi-nodir-chip {
     display: inline-flex;
     align-items: center;
@@ -3858,6 +3872,7 @@
            focused on the user's typed input. Previously below the Plot
            field; moved here so the chips read as a popup-wide control
            rather than form furniture. -->
+      <div id="manualSceneActions" data-queue-file-actions hidden aria-label="Scene actions"></div>
       <details class="qs-sources" ontoggle="if(this.open) refreshData18Imports()"><summary>Sources <span id="qsSourceCount"></span></summary><div class="qs-source-toggle qs-source-toggle--header">
         <button type="button" class="qs-source-pill is-on" data-source="StashDB" onclick="toggleQSearchSource(this)" title="StashDB"><img src="/static/logos/stashdb.webp" alt="StashDB"></button>
         <button type="button" class="qs-source-pill is-on" data-source="TPDB" onclick="toggleQSearchSource(this)" title="ThePornDB"><img src="/static/logos/tpdb.webp" alt="TPDB"></button>

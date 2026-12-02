@@ -483,7 +483,7 @@
     //: actual row that was clicked and read its data-filename. Immune
     //: to poll-triggered reorders of window._queueFiles.
     if (iOrEl && typeof iOrEl === 'object') {
-      const row = (iOrEl.closest && iOrEl.closest('.queue-item')) || null;
+      const row = (iOrEl.closest && iOrEl.closest('.queue-item, [data-queue-file-actions]')) || null;
       if (row) { filename = row.getAttribute('data-filename') || ''; fileId = row.getAttribute('data-file-id') || ''; }
     }
     //: Legacy numeric-index path. Kept for callers that pass an int;
@@ -862,33 +862,8 @@
       metaText = guessBits.length ? guessBits.join(' · ') : 'Filename guess';
       metaClass = 'qi-meta qi-meta-guess';
     }
-    // No_dir reason: the file was matched to a scene but has no
-    // destination folder. The chip text + tooltip distinguishes between
-    // three states so the user isn't told "no folder" when they
-    // actually have one of the listed performers:
-    //   - in-library performers exist → "Studio missing — re-run to
-    //     route via Lucy Mochi"
-    //   - no in-library performers + no studio dir → "No library
-    //     folder for this match"
-    //   - filename-dropped names (TPDB-listed but absent from filename)
-    //     are listed separately so the user knows we ignored them on
-    //     purpose, not by mistake.
-    let noDirChip = '';
-    if (f.prev_status === 'no_dir' && f.match_external_id) {
-      const _ndStudio = (f.match_studio || '').trim();
-      const inLib = Array.isArray(f.performers_in_library) ? f.performers_in_library : [];
-      const missingLib = Array.isArray(f.performers_missing_in_library) ? f.performers_missing_in_library : [];
-      const droppedByFilename = Array.isArray(f.performers_dropped_by_filename) ? f.performers_dropped_by_filename : [];
-      const tipBits = ['Scene record found; no eligible filing destination was resolved. Performer filing requires a matching database ID'];
-      if (_ndStudio) tipBits.push('Matched studio: ' + _ndStudio);
-      if (missingLib.length) tipBits.push('No folder for: ' + missingLib.join(', '));
-      if (inLib.length) tipBits.push('Names found in library: ' + inLib.join(', ') + ' — database identity and folder availability must also match');
-      if (droppedByFilename.length) tipBits.push('Dropped (not in filename): ' + droppedByFilename.join(', '));
-      if (!tipBits.length) tipBits.push('No filing destination for this match');
-      const _reason = tipBits.join(' · ');
-      const _label = 'No filing destination';
-      noDirChip = '<span class="qi-nodir-chip" title="' + esc(_reason) + '"><i class="fa-solid fa-folder-tree"></i><span class="qi-nodir-chip-msg">' + esc(_label) + '</span></span>';
-    }
+    const review = _queueReviewInfo(f);
+    const noDirChip = review ? `<button type="button" class="qi-nodir-chip" data-filename="${esc(f.filename)}" onclick="event.stopPropagation();queueReviewDetails(this.dataset.filename)" title="Explain review and show next steps"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="qi-nodir-chip-msg">${esc(review.label)}</span></button>` : '';
     const matchLinkEl = _queueMatchLinkHtml(f);
     //: Surface the stored error next to the title so the user can see
     //: what failed without opening the log. `margin-left:auto` pushes
@@ -954,7 +929,7 @@
   }
 
   function _queueHistoryButton(f) {
-    return f.file_id ? `<button type="button" class="btn-icon qi-history-btn" onclick="QueueDetails.history(this.closest('.queue-item').dataset.fileId)" title="File history" aria-label="File history"><i class="fa-solid fa-clock-rotate-left"></i></button>` : '';
+    return f.file_id ? `<button type="button" class="btn-icon qi-history-btn" onclick="QueueDetails.history(this.closest('.queue-item, [data-queue-file-actions]').dataset.fileId)" title="File history" aria-label="File history"><i class="fa-solid fa-clock-rotate-left"></i></button>` : '';
   }
 
   function _queueMatchLinkHtml(f) {
@@ -1637,7 +1612,8 @@
     // into (either we're already inside one, or the root has subfolders).
     const hasFolders = _queueFilteredIndexes.some(item => item && item.kind === 'folder');
     if (!segs.length && !hasFolders) return '';
-    return `<nav class="qi-breadcrumb" aria-label="Queue folders"><span class="qi-crumb-label">Folder</span>${crumbs.join('')}</nav>`;
+    const bulkAction = segs.length ? `<button type="button" class="btn-icon qi-folder-bulk-action" data-folder="${esc(_queueCurrentFolder)}" data-name="${esc(segs[segs.length - 1])}" onclick="openBulkFolderSort(this.dataset.folder, this.dataset.name)" title="Bulk manual sort — every file in this folder" aria-label="Bulk manual sort"><i class="fa-solid fa-list-check" aria-hidden="true"></i></button>` : '';
+    return `<nav class="qi-breadcrumb" aria-label="Queue folders"><span class="qi-crumb-label">Folder</span>${crumbs.join('')}${bulkAction}</nav>`;
   }
 
   function _queueColumnCount() {
@@ -2863,6 +2839,37 @@
     }
   }
 
+  function _queueReviewInfo(file) {
+    if (_queueCounterStatus(file) !== 'review') return null;
+    const status = file.prev_status || file.status;
+    const saved = String(file.review_reason || file.error || '').trim();
+    if (status === 'no_dir') {
+      const details = [saved || 'A scene was found, but no eligible library destination was resolved.'];
+      if (file.match_studio) details.push('Studio: ' + file.match_studio);
+      if (file.performers_missing_in_library?.length) details.push('Missing library folders: ' + file.performers_missing_in_library.join(', '));
+      if (file.performers_in_library?.length) details.push('Names in library: ' + file.performers_in_library.join(', ') + '. Their database IDs and folder availability must also match.');
+      return {label:'No filing destination', reason:details.join('\n'), solution:'Add or correct the performer or studio library entry and its database links, check that its folder is available, then review the scene match and submit again.'};
+    }
+    if (/compet|conflict|multiple.*match|ambig/i.test(saved)) return {label:'Conflicting matches', reason:saved, solution:'Open scene search, compare the candidates and select the correct scene before filing.'};
+    if (saved) return {label:'Review required', reason:saved, solution:'Open scene search to check the match, correct its details and choose the appropriate library destination.'};
+    if (status === 'unmatched') return {label:'No confirmed match', reason:'No scene match has been confirmed for this file.', solution:'Search for the scene and select the correct result, or enter the required details and file it manually.'};
+    return {label:'Review required', reason:'This file was marked for manual review, but no detailed reason was saved.', solution:'Open scene search to check its details and choose a match or file it manually.'};
+  }
+
+  window.queueReviewDetails = function (filename) {
+    const file = (window._queueFiles || []).find(item => item.filename === filename);
+    const info = file && _queueReviewInfo(file);
+    if (!info) return;
+    const dialog = document.createElement('dialog');
+    dialog.className = 'queue-review-dialog';
+    dialog.innerHTML = `<h3>${esc(info.label)}</h3><p class="queue-review-reason">${esc(info.reason)}</p><p>${esc(info.solution)}</p><footer><button type="button" data-close>Close</button><button type="button" data-resolve><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Review scene</button></footer>`;
+    dialog.querySelector('[data-close]').onclick = () => dialog.close();
+    dialog.querySelector('[data-resolve]').onclick = () => { dialog.close(); window.openManualSearch(filename); };
+    dialog.addEventListener('close', () => dialog.remove(), {once:true});
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  };
+
   function _queueCounterStatus(file) {
     const status = file.prev_status || 'untracked';
     return file.review_required || ['no_dir', 'unmatched', 'review'].includes(status) ? 'review' : status;
@@ -3789,7 +3796,24 @@
     return openManualSearch(filename, {...action, edit_details:true});
   }
 
+  function _renderManualSceneActions(filename) {
+    const host = document.getElementById('manualSceneActions');
+    if (!host) return;
+    const file = (window._queueFiles || []).find(item => item.filename === filename);
+    host.replaceChildren();
+    host.hidden = !file;
+    if (!file) return;
+    host.dataset.filename = file.filename;
+    host.dataset.fileId = file.file_id || '';
+    // Reuse the tile markup so available actions and identity handling agree.
+    const template = document.createElement('template');
+    template.innerHTML = _renderSceneQueueItem(file, 0);
+    const actions = template.content.querySelector('.qi-actions');
+    if (actions) host.innerHTML = actions.innerHTML;
+  }
+
   async function openManualSearch(filename, action = {}) {
+    _renderManualSceneActions(filename);
     _qManualFileId = action.file_id || (window._queueFiles || []).find(f => f.filename === filename)?.file_id || null;
     const mySeq = ++_qOpenSearchSeq;
     document.getElementById('qSearchOverlay').classList.toggle('q-details-edit', !!action.edit_details);

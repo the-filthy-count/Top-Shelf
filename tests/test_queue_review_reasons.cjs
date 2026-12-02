@@ -1,0 +1,17 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync('static/queue.js','utf8');
+const start = source.indexOf('  function _queueReviewInfo(');
+const end = source.indexOf('  window.queueReviewDetails',start);
+const statusStart = source.indexOf('  function _queueCounterStatus(');
+const statusEnd = source.indexOf('  function _tallyQueueFiles',statusStart);
+const ctx = {};
+vm.runInNewContext(source.slice(start,end)+source.slice(statusStart,statusEnd)+';this.review=_queueReviewInfo;',ctx);
+assert.equal(ctx.review({prev_status:'no_dir'}).label,'No filing destination');
+assert.equal(ctx.review({prev_status:'unmatched'}).label,'No confirmed match');
+assert.match(ctx.review({review_required:true}).reason,/no detailed reason was saved/);
+assert.equal(ctx.review({prev_status:'review',error:'Competing fingerprint matches'}).label,'Conflicting matches');
+assert.match(ctx.review({prev_status:'no_dir',performers_missing_in_library:['Example']}).reason,/Example/);
+assert.equal(ctx.review({prev_status:'error',error:'Broken file'}),null);
+console.log('Review reason coverage passed');
