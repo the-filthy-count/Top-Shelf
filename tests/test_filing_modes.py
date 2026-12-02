@@ -39,6 +39,25 @@ class FilingModeTests(unittest.TestCase):
         video.parent.mkdir(parents=True,exist_ok=True);video.write_bytes(b'video')
         return video
 
+    def test_presort_guard_only_for_auto_hash_performers(self):
+        video = self.video()
+        self.assertIsNone(modes.presort_performer_guard(db, video))
+        modes.change_library(db, str(self.root/'stars'), 'auto', 'all')
+        self.assertEqual(modes.presort_performer_guard(db, video)['id'], self.star)
+        self.assertIsNone(modes.presort_performer_guard(db, video, 'matched'))
+        self.assertEqual(modes.presort_performer_guard(db, video, 'hash')['id'], self.star)
+        self.assertIsNone(modes.presort_performer_guard(db, self.video('Unknown'), 'auto'))
+
+    def test_cast_identity_uses_ids_then_exact_aliases(self):
+        target = {'folder_name': 'Example', 'match_stashdb_id': 'expected', 'aliases_json': '["Known Alias"]'}
+        def contains(person):
+            return modes.scene_contains_performer({'performers':[{'performer':person}]}, 'StashDB', target)
+        self.assertTrue(contains({'id':'expected', 'name':'Renamed'}))
+        self.assertFalse(contains({'id':'different', 'name':'Example'}))
+        self.assertTrue(contains({'name':'Known Alias'}))
+        self.assertFalse(contains({'name':'Example Two'}))
+        self.assertFalse(modes.scene_contains_performer({'performers':[]}, 'StashDB', target))
+
     def test_default_override_and_inherit(self):
         self.assertEqual(modes.state(db,'entity',self.star)['mode'],'matched')
         modes.change_library(db,str(self.root/'stars'),'auto','all')
@@ -237,9 +256,9 @@ class FilingModeTests(unittest.TestCase):
                 filed=Mock(return_value={'status':'filed'})
                 automatic=Mock(side_effect=AssertionError('Unexpected automatic fallback'))
                 engine=MatchingEngine(db,{'automatic_scene':automatic,'file_scene_from_match':filed},complete=Mock())
-                lookup=AsyncMock(return_value=([{'id':'verified','title':'Database title'}],'StashDB') if outcome=='match' else ([],''))
+                lookup=AsyncMock(return_value=([{'id':'verified','title':'Database title','performers':[{'name':'Example'}]}],'StashDB') if outcome=='match' else ([],''))
                 if outcome=='error':lookup.side_effect=RuntimeError('Search incomplete')
-                if outcome=='review':lookup.return_value=([{'id':'one'},{'id':'two'}],'StashDB')
+                if outcome=='review':lookup.return_value=([{'id':'one','performers':[{'name':'Example'}]},{'id':'two','performers':[{'name':'Example'}]}],'StashDB')
                 fallback={'title':'Reviewed title','release_date':'2020-02-03','performers':[]}
                 mode='auto' if outcome=='manual_auto' else 'hash'
                 with patch.object(asyncio,'to_thread',inline),patch('app.core.video_matching.engine.fingerprints',lookup):

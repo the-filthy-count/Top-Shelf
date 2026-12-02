@@ -52,6 +52,32 @@ class UnifiedPipelineTests(unittest.IsolatedAsyncioTestCase):
         db.processing_job_enqueue(key,table)
         return path,key,db.file_identity(key,table)['id']
 
+    async def test_wrong_performer_falls_back_in_auto_and_hash(self):
+        for mode in ('auto', 'hash'):
+            with self.subTest(mode=mode):
+                video, key, _ = self.add(mode + '.mp4')
+                target = {'id': 42, 'folder_name': 'Expected', 'match_stashdb_id': 'correct'}
+                wrong = {'id': 'wrong-scene', 'performers': [{'performer': {'id': 'wrong', 'name': 'Expected'}}]}
+                fallback = {'title': 'Clean title', '_filing_mode': mode, '_local_filing_row_id': 42}
+                self.query.return_value = ([wrong], 'StashDB')
+                self.pipeline.callbacks['automatic_scene'] = Mock(return_value=fallback)
+                with patch('app.core.filing_modes.presort_performer_guard', return_value=target):
+                    await self.pipeline.run_pipeline([key])
+                self.pipeline.callbacks['file_scene_from_match'].assert_called_with(video, fallback, 'Manual')
+
+    async def test_cached_wrong_performer_is_rechecked(self):
+        video, key, _ = self.add('cached.mp4')
+        queue_media.read(key, video, duration_probe=lambda p: 100, phash_probe=lambda p: '1234567890abcdef')
+        wrong = {'id': 'wrong', 'performers': []}
+        queue_media.save_match(key, video, {'scene': wrong, 'source': 'StashDB', 'evidence': 'fingerprint'},
+            expected_signature=db.media_file_signature(video))
+        fallback = {'title': 'Clean title', '_filing_mode': 'auto'}
+        self.pipeline.callbacks['automatic_scene'] = Mock(return_value=fallback)
+        with patch('app.core.filing_modes.presort_performer_guard', return_value={'id': 42, 'folder_name': 'Expected'}):
+            await self.pipeline.run_pipeline([key])
+        self.query.assert_awaited_once()
+        self.pipeline.callbacks['file_scene_from_match'].assert_called_with(video, fallback, 'Manual')
+
     async def test_manual_matched_override_survives_followup_suggestions(self):
         self.add('s.mp4')
         self.pipeline.callbacks['automatic_mode'] = lambda _: 'auto'

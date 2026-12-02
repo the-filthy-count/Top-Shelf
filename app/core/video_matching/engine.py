@@ -65,7 +65,19 @@ class MatchingEngine:
             early = await asyncio.to_thread(duplicate,video,filename,media['phash'])
             if early is not None:
                 return early
+        from app.core.filing_modes import presort_performer_guard, scene_contains_performer
+        target = await asyncio.to_thread(presort_performer_guard, db, video, filing_mode)
+        def accept(scene, source):
+            valid = not target or scene_contains_performer(scene, source, target)
+            if not valid:
+                self.emit('Ignoring fingerprint match: pre-sort performer is not in the cast')
+                journal.write('rejected_fingerprint', {'source': source, 'id': scene.get('id'),
+                    'performer_id': target['id']}, result={'reason': 'Pre-sort performer is not in the cast'})
+            return valid
         saved = json.loads(media.get('pipeline_match_json') or 'null')
+        if saved and saved.get('evidence') != 'download_id' and not accept(saved['scene'], saved['source']):
+            saved = None
+
         grab = None
         if not saved:
             self.phase('Resolving download identity')
@@ -87,7 +99,8 @@ class MatchingEngine:
             grab = None
             self.phase('Searching fingerprints')
             keys = {key:settings.get('api_key_'+key,'') for key in ('stashdb','tpdb','fansdb','javstash')}
-            matches,source = await fingerprints(media['phash'],keys,self.emit,journal)
+            matches,source = await fingerprints(media['phash'],keys,self.emit,journal, accept=accept)
+            matches = [row for row in matches if accept(row, source)]
             self.validate(video,media)
             decision = fingerprint(matches,media['phash'])
             journal.write('decision',{'phash':media['phash'],'record':record},result={

@@ -38,6 +38,20 @@ class FingerprintFailureTests(unittest.TestCase):
         from app.integrations import stashbox
         with patch.multiple(stashbox,**{key:value for key,value in ns.items() if key.endswith(('_ENDPOINT','_QUERY')) and hasattr(stashbox,key)}):
             return load('main.py','query_with_fallback',ns)('hash')
+    def test_rejected_cast_does_not_hide_later_provider(self):
+        from app.core.video_matching.providers import fingerprints
+        from app.integrations import stashbox
+        class Client:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *args): pass
+        wrong = {'id': 'wrong'}
+        right = {'id': 'right'}
+        async def query(client, phash, endpoint, *args):
+            return [wrong] if endpoint == stashbox.STASHDB_ENDPOINT else [right]
+        with patch.object(stashbox, 'get_async_client', AsyncMock(return_value=Client())), patch.object(stashbox, 'query_stashbox', query):
+            result = asyncio.run(fingerprints('hash', {'stashdb':'key','tpdb':'key'}, accept=lambda row, source: row['id'] == 'right'))
+        self.assertEqual(result, ([right], 'TPDB'))
+
     def test_failures_do_not_turn_into_misses(self):
         for async_ in (False,True):
             with self.subTest(async_=async_),self.assertRaisesRegex(RuntimeError,'incomplete'):

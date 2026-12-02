@@ -192,3 +192,45 @@ def enqueue_local(db, filename, video):
         request(conn, asset['id'], 'process', {'operation': 'match_and_file'})
         enqueue(conn, asset['id'])
     return True
+
+
+def presort_performer_guard(db, video, mode=None):
+    """Identity constraint for automatic fallback; explicit matched mode is unchanged."""
+    if mode == 'matched':
+        return None
+    target = target_for_video(db, video, db.get_settings())
+    if not target or target['kind'] != 'performer':
+        return None
+    if (mode or state(db, 'entity', target['id'])['mode']) not in ('auto', 'hash'):
+        return None
+    row = db.get_conn().execute('SELECT * FROM favourite_entities WHERE id=?', (target['id'],)).fetchone()
+    return dict(row) if row else None
+
+
+def scene_contains_performer(scene, source, target):
+    """Provider IDs take precedence; otherwise compare exact normalized names/aliases."""
+    from app.core.video_matching.decisions import normal
+    provider = str(source).lower()
+    expected_id = str(target.get('match_' + provider + '_id') or '')
+    names = [target.get('folder_name')]
+    names += [target.get('match_' + key + '_name') for key in ('tpdb', 'stashdb', 'fansdb', 'javstash')]
+    try:
+        names += json.loads(target.get('aliases_json') or '[]')
+    except (ValueError, TypeError):
+        pass
+    wanted = {normal(n) for n in names if isinstance(n, str) and n.strip()}
+    for entry in scene.get('performers') or []:
+        if not isinstance(entry, dict):
+            continue
+        performer = entry.get('performer') or entry
+        actual_id = str(performer.get('id') or '')
+        if expected_id and actual_id:
+            if expected_id == actual_id:
+                return True
+            continue
+        aliases = performer.get('aliases') or []
+        if isinstance(aliases, str):
+            aliases = [aliases]
+        if wanted & {normal(n) for n in [performer.get('name'), *aliases] if isinstance(n, str) and n.strip()}:
+            return True
+    return False
