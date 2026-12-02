@@ -2872,7 +2872,7 @@
 
   function _queueCounterStatus(file) {
     const status = file.prev_status || 'untracked';
-    return file.review_required || ['no_dir', 'unmatched', 'review'].includes(status) ? 'review' : status;
+    return file.review_required || ['no_dir', 'review'].includes(status) ? 'review' : status;
   }
 
   function _tallyQueueFiles(files) {
