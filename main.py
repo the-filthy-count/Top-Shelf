@@ -18887,6 +18887,17 @@ def _banner_downloads_snapshot() -> dict:
     return dict(out)
 
 
+def _paused_filing_snapshot():
+    with db.get_conn() as conn:
+        rows = conn.execute("""SELECT a.current_path AS filename, j.error, q.available_at
+            FROM queue_changes q JOIN processing_jobs j ON j.file_id=q.file_id
+            JOIN file_assets a ON a.id=q.file_id
+            WHERE q.state='pending' AND q.action='process'
+              AND j.state='pending' AND j.phase='Provider locked'
+            ORDER BY q.available_at, a.current_path""").fetchall()
+    return {'count': len(rows), 'files': [dict(row) for row in rows[:8]]}
+
+
 @app.get("/api/activity/banner")
 async def api_activity_banner():
     db.notifications_delete_expired()
@@ -18909,6 +18920,7 @@ async def api_activity_banner():
         "remaining":       mq_snap["count"],
     }
     return {
+        "paused_filing": await run_in_threadpool(_paused_filing_snapshot),
         "deleting": list(_queue_deletions),
         "running": processing_state["running"],
         "current_file": processing_state["current_file"] or "",

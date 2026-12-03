@@ -520,6 +520,18 @@
     var dl = (data && data.downloads) || {};
     _sidebarFlushExpired();
     var cards = [];
+    var pausedFiling = data?.paused_filing;
+    if (pausedFiling && pausedFiling.count > 0) {
+      var pausedDetails = (pausedFiling.files || []).map(function (file) {
+        var retry = Number(file.available_at) * 1000;
+        return file.filename + ' · ' + (file.error || 'Waiting for database cooldown') +
+          (retry > Date.now() ? ' · Retry at ' + new Date(retry).toLocaleTimeString() : ' · Waiting to retry');
+      }).join('\n');
+      cards.push(_sidebarNotifCardHtml({slot:'paused_filing', label:'Filing', taskState:'paused',
+        section:'queue', pct:0, indeterminate:false,
+        iconHtml:'<span class="ts-sidebar-notif__count">' + esc(String(pausedFiling.count)) + '</span>',
+        tooltip:pausedFiling.count + ' file(s) paused for database cooldown\n' + pausedDetails}));
+    }
     var deleting = new Set([...(data?.deleting || []), ..._localDeletions]);
     deleting.forEach(function (filename) {
       cards.push(_sidebarNotifCardHtml({slot:'deleting:' + filename, label:'Deleting',
