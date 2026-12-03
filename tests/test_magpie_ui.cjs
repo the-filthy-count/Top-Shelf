@@ -99,3 +99,15 @@ test('album picker disables empty selections and submits only available IDs',asy
  node('[data-all]').onclick();node('[data-selected]').onclick();
  assert.equal(JSON.stringify(await done),JSON.stringify({preview_id:'p',selected_files:['one']}));
 });
+
+test('single-file preview proceeds without an album selection',async()=>{
+ const nodes=new Map();
+ const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{disabled:false,addEventListener(){},replaceChildren(){},querySelectorAll(){return [];}});return nodes.get(selector);};
+ let removed=false;
+ const dialog={querySelector:node,addEventListener(){},showModal(){},close(){},remove(){removed=true;}};
+ const context={document:{createElement:()=>dialog,body:{appendChild(){}}},AbortController,setTimeout,clearTimeout,Date,esc:String,
+ api:async()=>({single_file:true,preview_id:null,files:[]})};
+ vm.createContext(context);vm.runInContext(extract('chooseAlbumFiles'),context);
+ assert.equal(JSON.stringify(await context.chooseAlbumFiles({url:'https://example.com/file'})),'{}');
+ assert.equal(removed,true);
+});

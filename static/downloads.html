@@ -2149,6 +2149,7 @@
         try{
           const data=await api('downloads/preview','POST',{url:payload.url,...(payload.password?{password:payload.password}:{})},current.signal);
           if(closed || controller!==current)return;
+          if(data.single_file===true){finish({});return;}
           if(!data.preview_id || !Array.isArray(data.files))throw Error('Invalid album preview');
           preview=data;expires=Date.now()+15*60*1000;
           find('.magpie-picker-heading strong').textContent=data.title || 'Select files';

@@ -202,6 +202,8 @@ def preview(body: Download):
     if password is not None:
         payload['password'] = password
     result = request('POST', 'downloads/preview', body=payload, credentials=credentials)
+    if isinstance(result, dict) and result.get('single_file') is True:
+        return {'single_file': True}
     if not isinstance(result, dict) or not result.get('preview_id') or not isinstance(result.get('files'), list):
         raise HTTPException(502, 'Magpie returned an invalid album preview')
     with _preview_lock:

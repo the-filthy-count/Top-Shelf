@@ -55,6 +55,11 @@ class PreviewTests(unittest.TestCase):
         self.preview();self.body.password=None
         with self.assertRaisesRegex(HTTPError,'changed'):self.ns['enqueue'](self.body)
 
+    def test_single_file_needs_no_preview_id(self):
+        self.request.return_value={'single_file':True,'preview_id':None,'files':[]}
+        self.assertEqual(self.ns['preview'](self.body),{'single_file':True})
+        self.assertEqual(self.ns['_previews'],{})
+
     def test_direct_album_unchanged(self):
         self.ns['enqueue'](self.body)
         self.assertNotIn('preview_id',self.request.call_args.kwargs['body'])
