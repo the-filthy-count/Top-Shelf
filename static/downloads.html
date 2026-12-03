@@ -1171,10 +1171,12 @@
   #magpieSubmit {text-shadow:0 1px 3px #000,0 0 5px #000;}
   #magpieAdd[hidden] {display:none !important;}
   #magpieMessage:empty {display:none;}
-  .magpie-picker {width:min(760px,90vw);max-height:85vh;box-sizing:border-box;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);padding:24px;}
+  dialog.magpie-picker {position:fixed;inset:0;margin:auto;width:min(900px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgb(var(--panel-lo-rgb,27,29,31));color:var(--text);padding:24px;box-shadow:0 20px 64px #0008;}
   .magpie-picker::backdrop {background:#0009;}
-  .magpie-picker header,.magpie-picker footer {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
-  .magpie-picker header strong {flex:1;overflow-wrap:anywhere;}
+  .magpie-picker-heading,.magpie-picker-actions {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+  .magpie-picker-heading strong {flex:1;overflow-wrap:anywhere;}
+  html body dialog.magpie-picker button.btn-secondary {width:44px !important;min-width:44px !important;height:44px !important;padding:0 !important;display:inline-flex;align-items:center;justify-content:center;}
+  .magpie-picker-actions {justify-content:flex-end;margin:16px 0 0;}
   .magpie-picker-list {max-height:48vh;overflow:auto;margin:14px 0;}
   .magpie-picker-list label {display:flex;gap:12px;align-items:center;padding:10px 0;}
   .magpie-picker-list span {flex:1;overflow-wrap:anywhere;}
@@ -2130,7 +2132,7 @@
   function chooseAlbumFiles(payload) {
     return new Promise(resolve=>{
       const dialog=document.createElement('dialog');dialog.className='magpie-picker';
-      dialog.innerHTML='<header><strong>Select files</strong><button type="button" data-refresh class="btn-secondary">Refresh</button><button type="button" data-close class="btn-secondary" aria-label="Close">×</button></header><div><button type="button" data-all class="btn-secondary">Select all</button> <button type="button" data-none class="btn-secondary">Select none</button></div><p data-status role="status"></p><div class="magpie-picker-list"></div><footer><button type="button" data-whole class="btn-secondary">Download whole album</button><button type="button" data-selected class="btn-secondary" disabled>Download selected</button></footer>';
+      dialog.innerHTML='<div class="magpie-picker-heading"><strong>Select files</strong><button type="button" data-refresh class="btn-secondary" title="Refresh preview" aria-label="Refresh preview"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button><button type="button" data-close class="btn-secondary" title="Close" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div><div><button type="button" data-all class="btn-secondary" title="Select all" aria-label="Select all"><i class="fa-solid fa-check-double" aria-hidden="true"></i></button> <button type="button" data-none class="btn-secondary" title="Select none" aria-label="Select none"><i class="fa-regular fa-square" aria-hidden="true"></i></button></div><p data-status role="status"></p><div class="magpie-picker-list"></div><div class="magpie-picker-actions"><button type="button" data-whole class="btn-secondary" title="Download whole album" aria-label="Download whole album"><i class="fa-solid fa-folder-open" aria-hidden="true"></i></button><button type="button" data-selected class="btn-secondary" disabled title="Download selected files" aria-label="Download selected files"><i class="fa-solid fa-download" aria-hidden="true"></i></button></div>';
       const find=selector=>dialog.querySelector(selector), list=find('.magpie-picker-list'), status=find('[data-status]');
       let preview=null, expires=0, timer, controller, closed=false;
       const selected=()=>Array.from(list.querySelectorAll('input:checked:not(:disabled)')).map(input=>input.value);
@@ -2149,7 +2151,7 @@
           if(closed || controller!==current)return;
           if(!data.preview_id || !Array.isArray(data.files))throw Error('Invalid album preview');
           preview=data;expires=Date.now()+15*60*1000;
-          find('header strong').textContent=data.title || 'Select files';
+          find('.magpie-picker-heading strong').textContent=data.title || 'Select files';
           list.innerHTML=data.files.map(file=>`<label><input type="checkbox" value="${esc(file.id)}" ${file.available===true?'checked':'disabled'}><span>${esc(file.name)}</span><small>${file.available===true?(Number.isFinite(Number(file.size))?(Number(file.size)/1048576).toFixed(1)+' MB':'Size unknown'):'Unavailable'}</small></label>`).join('');
           update();timer=setTimeout(update,15*60*1000);
         }catch(error){if(!closed && controller===current)status.textContent=error.name==='AbortError'?'Preview timed out. Refresh to retry.':error.message;}
