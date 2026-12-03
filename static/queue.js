@@ -2849,6 +2849,7 @@
     if (_queueCounterStatus(file) !== 'review') return null;
     const status = file.prev_status || file.status;
     const saved = String(file.review_reason || file.error || '').trim();
+    if (file.in_duplicate_group) return {label:'Possible duplicate', reason:`This file shares a perceptual hash with ${Math.max(1, Number(file.duplicate_group_size || 2) - 1)} other queued file(s). A matching hash can also be a false positive.`, solution:'Compare the copies and their quality before choosing which to keep. Ignore the duplicate group if the videos are different.', action:'duplicates'};
     if (status === 'no_dir') {
       const details = [saved || 'A scene was found, but no eligible library destination was resolved.'];
       if (file.match_studio) details.push('Studio: ' + file.match_studio);
@@ -2868,9 +2869,9 @@
     if (!info) return;
     const dialog = document.createElement('dialog');
     dialog.className = 'queue-review-dialog';
-    dialog.innerHTML = `<h3>${esc(info.label)}</h3><p class="queue-review-reason">${esc(info.reason)}</p><p>${esc(info.solution)}</p><footer><button type="button" data-close>Close</button><button type="button" data-resolve><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> Review scene</button></footer>`;
+    dialog.innerHTML = `<h3>${esc(info.label)}</h3><p class="queue-review-reason">${esc(info.reason)}</p><p>${esc(info.solution)}</p><footer><button type="button" data-close>Close</button><button type="button" data-resolve><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> ${info.action === 'duplicates' ? 'Review duplicates' : 'Review scene'}</button></footer>`;
     dialog.querySelector('[data-close]').onclick = () => dialog.close();
-    dialog.querySelector('[data-resolve]').onclick = () => { dialog.close(); window.openManualSearch(filename); };
+    dialog.querySelector('[data-resolve]').onclick = () => { dialog.close(); if (info.action === 'duplicates') window.openQueueDuplicatesModal(); else window.openManualSearch(filename); };
     dialog.addEventListener('close', () => dialog.remove(), {once:true});
     document.body.appendChild(dialog);
     dialog.showModal();
@@ -2878,7 +2879,7 @@
 
   function _queueCounterStatus(file) {
     const status = file.prev_status || 'untracked';
-    return file.review_required || ['no_dir', 'review'].includes(status) ? 'review' : status;
+    return file.review_required || (file.in_duplicate_group && status !== 'error') || ['no_dir', 'review'].includes(status) ? 'review' : status;
   }
 
   function _tallyQueueFiles(files) {
@@ -7101,6 +7102,8 @@
     el.style.display = 'flex';
     refreshQueueDuplicatesModal();
   }
+
+  window.openQueueDuplicatesModal = openQueueDuplicatesModal;
 
   function _fmtQueueDupSize(bytes) {
     const n = Number(bytes);

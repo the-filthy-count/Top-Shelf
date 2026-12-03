@@ -6,7 +6,7 @@ function setup(override){
  const el=id=>{if(id==='magpieSettings')return null;if(!elements.has(id))elements.set(id,{value:'',listeners:{},replaceChildren(){},addEventListener(n,f){this.listeners[n]=f;}});return elements.get(id);};
  const cfg={url:'http://nas',token_set:true,categories:{stars:'photos'},category_labels:{stars:'Stars',jav:'JAV'}};
  const ctx={AbortController,AbortSignal,setTimeout,clearTimeout,window:{addEventListener:(n,f)=>events[n]=f,loadDownloads(){}},document:{getElementById:el,visibilityState:'visible',addEventListener(){}},fetch:async(url,options)=>{requests.push({url,options});if(override){const r=override(url,options);if(r)return r;}return {ok:true,json:async()=>cfg};}};
- vm.createContext(ctx);vm.runInContext(source,ctx);return {ctx,el,requests,events};
+ vm.createContext(ctx);vm.runInContext(source.replace(/  function chooseAlbumFiles\(payload\) \{[\s\S]*?\n  if\(\$\('magpieForm'\)\)\{/, "  async function chooseAlbumFiles(){return {};}\n  if($('magpieForm')){"),ctx);return {ctx,el,requests,events};
 }
 test('submission selector enables mapped categories only',async()=>{
  const s=setup();await flush();assert.equal(s.el('magpieCategory').value,'stars');assert.equal(s.el('magpieSubmit').disabled,false);
@@ -22,7 +22,7 @@ test('category submission ignores duplicate clicks while pending',async()=>{
  const s=setup((url,options)=>options.method==='POST'?new Promise(r=>release=()=>r({ok:true,json:async()=>({})})):null);
  await flush();s.el('magpieUrl').value='https://example.com/gallery';
  const event={preventDefault(){}};s.el('magpieForm').listeners.submit(event);s.el('magpieForm').listeners.submit(event);
- assert.equal(s.requests.filter(r=>r.options.method==='POST').length,1);
+ await flush();assert.equal(s.requests.filter(r=>r.options.method==='POST').length,1);
  assert.deepEqual(JSON.parse(s.requests.at(-1).options.body),{url:'https://example.com/gallery',category:'stars'});
  release();await flush();assert.equal(s.el('magpieUrl').value,'');
 });
@@ -80,4 +80,22 @@ test('password is forwarded verbatim and cleared after successful submission',as
  s.el('magpiePassword').value=' secret ';s.el('magpieForm').listeners.submit({preventDefault(){}});
  await flush();assert.equal(JSON.parse(s.requests.at(-1).options.body).password,' secret ');
  assert.equal(s.el('magpiePassword').value,'');
+});
+
+test('album picker disables empty selections and submits only available IDs',async()=>{
+ const nodes=new Map();let inputs=[];
+ const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{disabled:false,textContent:'',addEventListener(){},replaceChildren(){inputs=[];},querySelectorAll(query){return inputs.filter(i=>!i.disabled && (!query.includes(':checked') || i.checked));}});return nodes.get(selector);};
+ const list=node('.magpie-picker-list');
+ Object.defineProperty(list,'innerHTML',{set(html){inputs=[...html.matchAll(/<input type="checkbox" value="([^"]*)" (checked|disabled)>/g)].map(m=>({value:m[1],checked:m[2]==='checked',disabled:m[2]==='disabled'}));}});
+ const dialog={querySelector:node,addEventListener(){},showModal(){},close(){},remove(){}};
+ const calls=[];
+ const context={document:{createElement:()=>dialog,body:{appendChild(){}}},AbortController,setTimeout,clearTimeout,Date,esc:String,
+ api:async(...args)=>{calls.push(args);return {preview_id:'p',files:[{id:'one',name:'One',size:12,available:true},{id:'two',name:'Two',available:false}]};}};
+ vm.createContext(context);vm.runInContext(extract('chooseAlbumFiles'),context);
+ const done=context.chooseAlbumFiles({url:'https://example.com',password:'secret'});await flush();
+ assert.equal(calls[0][0],'downloads/preview');assert.equal(calls[0][2].password,'secret');
+ assert.equal(node('[data-selected]').disabled,false);
+ node('[data-none]').onclick();assert.equal(node('[data-selected]').disabled,true);
+ node('[data-all]').onclick();node('[data-selected]').onclick();
+ assert.equal(JSON.stringify(await done),JSON.stringify({preview_id:'p',selected_files:['one']}));
 });

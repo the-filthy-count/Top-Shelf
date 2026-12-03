@@ -33,6 +33,8 @@ _slots = BoundedSemaphore(3)
 CATEGORIES = {'scenes':'Scenes', 'movies':'Movies', 'jav':'JAV', 'stars':'Stars', 'studios':'Studios', 'vices':'Vices', 'other':'Other'}
 _category_lock = Lock()
 _cache_lock = Lock()
+_preview_lock = Lock()
+_previews = {}
 _cache = (None, 0, [], None)
 
 def job_categories():
@@ -182,6 +184,37 @@ class Download(BaseModel):
     category: str = Field(default='', max_length=32)
     custom_fields: dict[str, str] = Field(default_factory=dict, max_length=20)
     filename_position: Literal['start', 'end'] = 'start'
+    preview_id: str | None = Field(default=None, max_length=256)
+    selected_files: list[str] | None = Field(default=None, max_length=10000)
+
+
+@router.post('/downloads/preview')
+def preview(body: Download):
+    try:
+        parsed = urlsplit(body.url)
+        if parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError()
+    except ValueError:
+        raise HTTPException(400, 'Enter an HTTP(S) download URL without credentials')
+    credentials = connection()
+    password = body.password.get_secret_value() if body.password else None
+    payload = {'url': body.url}
+    if password is not None:
+        payload['password'] = password
+    result = request('POST', 'downloads/preview', body=payload, credentials=credentials)
+    if not isinstance(result, dict) or not result.get('preview_id') or not isinstance(result.get('files'), list):
+        raise HTTPException(502, 'Magpie returned an invalid album preview')
+    with _preview_lock:
+        now = time.monotonic()
+        for ident in list(_previews):
+            if _previews[ident]['expires'] <= now:
+                del _previews[ident]
+        if len(_previews) >= 100:
+            del _previews[next(iter(_previews))]
+        _previews[result['preview_id']] = {'expires': now + 900, 'credentials': credentials,
+            'url': body.url, 'password': password,
+            'available': {str(f['id']) for f in result['files'] if isinstance(f, dict) and f.get('available') is True and f.get('id') is not None}}
+    return result
 
 
 @router.post('/downloads')
@@ -206,7 +239,23 @@ def enqueue(body: Download):
         payload['password'] = body.password.get_secret_value()
     if body.custom_fields:
         payload.update(custom_fields=body.custom_fields, filename_position='start')
-    result = request('POST', 'downloads', body=payload)
+    credentials = connection()
+    if body.preview_id is not None or body.selected_files is not None:
+        if not body.preview_id or not body.selected_files:
+            raise HTTPException(400, 'Select at least one available file from a preview')
+        with _preview_lock:
+            saved = _previews.get(body.preview_id)
+        if not saved or saved['expires'] <= time.monotonic():
+            raise HTTPException(409, 'Album preview expired. Refresh the preview and select files again.')
+        if saved['credentials'] != credentials or saved['url'] != body.url or saved['password'] != payload.get('password'):
+            raise HTTPException(409, 'Magpie connection or link changed. Refresh the album preview.')
+        if not set(body.selected_files) <= saved['available']:
+            raise HTTPException(400, 'Selection contains unavailable files. Refresh the preview.')
+        payload.update(preview_id=body.preview_id, selected_files=list(dict.fromkeys(body.selected_files)))
+    result = request('POST', 'downloads', body=payload, credentials=credentials)
+    if body.preview_id:
+        with _preview_lock:
+            _previews.pop(body.preview_id, None)
     if body.category and isinstance(result, dict):
         ident = result.get('id') or result.get('download_id')
         if ident:

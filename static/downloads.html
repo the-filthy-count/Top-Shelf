@@ -1171,6 +1171,16 @@
   #magpieSubmit {text-shadow:0 1px 3px #000,0 0 5px #000;}
   #magpieAdd[hidden] {display:none !important;}
   #magpieMessage:empty {display:none;}
+  .magpie-picker {width:min(760px,90vw);max-height:85vh;box-sizing:border-box;border:1px solid var(--border);border-radius:14px;background:var(--surface);color:var(--text);padding:24px;}
+  .magpie-picker::backdrop {background:#0009;}
+  .magpie-picker header,.magpie-picker footer {display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:16px;}
+  .magpie-picker header strong {flex:1;overflow-wrap:anywhere;}
+  .magpie-picker-list {max-height:48vh;overflow:auto;margin:14px 0;}
+  .magpie-picker-list label {display:flex;gap:12px;align-items:center;padding:10px 0;}
+  .magpie-picker-list span {flex:1;overflow-wrap:anywhere;}
+  .magpie-picker-list small {color:var(--dim);}
+  .magpie-picker-list label:has(input:disabled) {opacity:.5;}
+
   @media(max-width:640px) {
     #magpieForm {grid-template-columns:minmax(0,1fr);gap:6px;}
     #magpieCategory,#magpieTag,#magpieSubmit {grid-column:1/-1;}
@@ -2117,6 +2127,45 @@
   $('magpieCategory').addEventListener('change',()=>{$('magpieTag').value='';loadTagOptions();});
   window.addEventListener('pagehide',()=>{tagGeneration++;tagController?.abort();});
   async function mutation(button,fn){if(busy)return;busy=true;button.disabled=true;try{await fn();}catch(e){message(e.message);}finally{busy=false;button.disabled=false;}}
+  function chooseAlbumFiles(payload) {
+    return new Promise(resolve=>{
+      const dialog=document.createElement('dialog');dialog.className='magpie-picker';
+      dialog.innerHTML='<header><strong>Select files</strong><button type="button" data-refresh class="btn-secondary">Refresh</button><button type="button" data-close class="btn-secondary" aria-label="Close">×</button></header><div><button type="button" data-all class="btn-secondary">Select all</button> <button type="button" data-none class="btn-secondary">Select none</button></div><p data-status role="status"></p><div class="magpie-picker-list"></div><footer><button type="button" data-whole class="btn-secondary">Download whole album</button><button type="button" data-selected class="btn-secondary" disabled>Download selected</button></footer>';
+      const find=selector=>dialog.querySelector(selector), list=find('.magpie-picker-list'), status=find('[data-status]');
+      let preview=null, expires=0, timer, controller, closed=false;
+      const selected=()=>Array.from(list.querySelectorAll('input:checked:not(:disabled)')).map(input=>input.value);
+      function update(){
+        const expired=preview && Date.now()>=expires;
+        find('[data-selected]').disabled=!preview || expired || !selected().length;
+        if(preview)status.textContent=expired?'Preview expired. Refresh to select files again.':`${selected().length} of ${preview.files.filter(f=>f.available===true).length} available files selected`;
+      }
+      async function refresh(){
+        controller?.abort();controller=new AbortController();const current=controller;
+        clearTimeout(timer);preview=null;list.replaceChildren();update();
+        status.innerHTML='<span class="loader" role="status" aria-label="Loading album"></span>';
+        const timeout=setTimeout(()=>current.abort(),20000);
+        try{
+          const data=await api('downloads/preview','POST',{url:payload.url,...(payload.password?{password:payload.password}:{})},current.signal);
+          if(closed || controller!==current)return;
+          if(!data.preview_id || !Array.isArray(data.files))throw Error('Invalid album preview');
+          preview=data;expires=Date.now()+15*60*1000;
+          find('header strong').textContent=data.title || 'Select files';
+          list.innerHTML=data.files.map(file=>`<label><input type="checkbox" value="${esc(file.id)}" ${file.available===true?'checked':'disabled'}><span>${esc(file.name)}</span><small>${file.available===true?(Number.isFinite(Number(file.size))?(Number(file.size)/1048576).toFixed(1)+' MB':'Size unknown'):'Unavailable'}</small></label>`).join('');
+          update();timer=setTimeout(update,15*60*1000);
+        }catch(error){if(!closed && controller===current)status.textContent=error.name==='AbortError'?'Preview timed out. Refresh to retry.':error.message;}
+        finally{clearTimeout(timeout);}
+      }
+      function finish(value){if(closed)return;closed=true;clearTimeout(timer);controller?.abort();dialog.close();dialog.remove();resolve(value);}
+      find('[data-close]').onclick=()=>finish(null);
+      dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);});
+      find('[data-refresh]').onclick=refresh;
+      list.addEventListener('change',update);
+      for(const [selector,checked] of [['[data-all]',true],['[data-none]',false]])find(selector).onclick=()=>{list.querySelectorAll('input:not(:disabled)').forEach(input=>input.checked=checked);update();};
+      find('[data-whole]').onclick=()=>finish({});
+      find('[data-selected]').onclick=()=>{update();if(!find('[data-selected]').disabled)finish({preview_id:preview.preview_id,selected_files:selected()});};
+      document.body.appendChild(dialog);dialog.showModal();refresh();
+    });
+  }
   if($('magpieForm')){
     $('magpieForm').addEventListener('submit',event=>{event.preventDefault();mutation($('magpieSubmit'),async()=>{
       const payload={url:$('magpieUrl').value.trim(),category:$('magpieCategory').value};
@@ -2124,7 +2173,9 @@
       if(password)payload.password=password;
       const tag=$('magpieTag').value.trim();
       if(tag){payload.custom_fields={tag};payload.filename_position='start';}
-      await api('downloads','POST',payload);
+      const selection=await chooseAlbumFiles(payload);
+      if(selection===null)return;
+      await api('downloads','POST',{...payload,...selection});
       $('magpieUrl').value='';$('magpiePassword').value='';window.loadDownloads?.();
     });});
     $('rows').addEventListener('click',event=>{
