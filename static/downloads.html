@@ -2129,7 +2129,10 @@
   $('magpieCategory').addEventListener('change',()=>{$('magpieTag').value='';loadTagOptions();});
   window.addEventListener('pagehide',()=>{tagGeneration++;tagController?.abort();});
   async function mutation(button,fn){if(busy)return;busy=true;button.disabled=true;try{await fn();}catch(e){message(e.message);}finally{busy=false;button.disabled=false;}}
-  function chooseAlbumFiles(payload) {
+  async function chooseAlbumFiles(payload) {
+    const initial=await api('downloads/preview','POST',{url:payload.url,...(payload.password?{password:payload.password}:{})});
+    if(initial.single_file===true)return {};
+    if(!initial.preview_id || !Array.isArray(initial.files))throw Error('Invalid album preview');
     return new Promise(resolve=>{
       const dialog=document.createElement('dialog');dialog.className='magpie-picker';
       dialog.innerHTML='<div class="magpie-picker-heading"><strong>Select files</strong><button type="button" data-refresh class="btn-secondary" title="Refresh preview" aria-label="Refresh preview"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button><button type="button" data-close class="btn-secondary" title="Close" aria-label="Close"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button></div><div><button type="button" data-all class="btn-secondary" title="Select all" aria-label="Select all"><i class="fa-solid fa-check-double" aria-hidden="true"></i></button> <button type="button" data-none class="btn-secondary" title="Select none" aria-label="Select none"><i class="fa-regular fa-square" aria-hidden="true"></i></button></div><p data-status role="status"></p><div class="magpie-picker-list"></div><div class="magpie-picker-actions"><button type="button" data-whole class="btn-secondary" title="Download whole album" aria-label="Download whole album"><i class="fa-solid fa-folder-open" aria-hidden="true"></i></button><button type="button" data-selected class="btn-secondary" disabled title="Download selected files" aria-label="Download selected files"><i class="fa-solid fa-download" aria-hidden="true"></i></button></div>';
@@ -2141,13 +2144,13 @@
         find('[data-selected]').disabled=!preview || expired || !selected().length;
         if(preview)status.textContent=expired?'Preview expired. Refresh to select files again.':`${selected().length} of ${preview.files.filter(f=>f.available===true).length} available files selected`;
       }
-      async function refresh(){
+      async function refresh(initialData=null){
         controller?.abort();controller=new AbortController();const current=controller;
         clearTimeout(timer);preview=null;list.replaceChildren();update();
         status.innerHTML='<span class="loader" role="status" aria-label="Loading album"></span>';
         const timeout=setTimeout(()=>current.abort(),20000);
         try{
-          const data=await api('downloads/preview','POST',{url:payload.url,...(payload.password?{password:payload.password}:{})},current.signal);
+          const data=initialData || await api('downloads/preview','POST',{url:payload.url,...(payload.password?{password:payload.password}:{})},current.signal);
           if(closed || controller!==current)return;
           if(data.single_file===true){finish({});return;}
           if(!data.preview_id || !Array.isArray(data.files))throw Error('Invalid album preview');
@@ -2161,12 +2164,12 @@
       function finish(value){if(closed)return;closed=true;clearTimeout(timer);controller?.abort();dialog.close();dialog.remove();resolve(value);}
       find('[data-close]').onclick=()=>finish(null);
       dialog.addEventListener('cancel',event=>{event.preventDefault();finish(null);});
-      find('[data-refresh]').onclick=refresh;
+      find('[data-refresh]').onclick=()=>refresh();
       list.addEventListener('change',update);
       for(const [selector,checked] of [['[data-all]',true],['[data-none]',false]])find(selector).onclick=()=>{list.querySelectorAll('input:not(:disabled)').forEach(input=>input.checked=checked);update();};
       find('[data-whole]').onclick=()=>finish({});
       find('[data-selected]').onclick=()=>{update();if(!find('[data-selected]').disabled)finish({preview_id:preview.preview_id,selected_files:selected()});};
-      document.body.appendChild(dialog);dialog.showModal();refresh();
+      document.body.appendChild(dialog);dialog.showModal();refresh(initial);
     });
   }
   if($('magpieForm')){
@@ -2176,7 +2179,11 @@
       if(password)payload.password=password;
       const tag=$('magpieTag').value.trim();
       if(tag){payload.custom_fields={tag};payload.filename_position='start';}
-      const selection=await chooseAlbumFiles(payload);
+      const button=$('magpieSubmit'), label=button.innerHTML;
+      button.innerHTML='<span class="loader" role="status" aria-label="Checking download"></span>';
+      let selection;
+      try{selection=await chooseAlbumFiles(payload);}
+      finally{button.innerHTML=label;}
       if(selection===null)return;
       await api('downloads','POST',{...payload,...selection});
       $('magpieUrl').value='';$('magpiePassword').value='';window.loadDownloads?.();

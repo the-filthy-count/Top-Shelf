@@ -6,7 +6,7 @@ function setup(override){
  const el=id=>{if(id==='magpieSettings')return null;if(!elements.has(id))elements.set(id,{value:'',listeners:{},replaceChildren(){},addEventListener(n,f){this.listeners[n]=f;}});return elements.get(id);};
  const cfg={url:'http://nas',token_set:true,categories:{stars:'photos'},category_labels:{stars:'Stars',jav:'JAV'}};
  const ctx={AbortController,AbortSignal,setTimeout,clearTimeout,window:{addEventListener:(n,f)=>events[n]=f,loadDownloads(){}},document:{getElementById:el,visibilityState:'visible',addEventListener(){}},fetch:async(url,options)=>{requests.push({url,options});if(override){const r=override(url,options);if(r)return r;}return {ok:true,json:async()=>cfg};}};
- vm.createContext(ctx);vm.runInContext(source.replace(/  function chooseAlbumFiles\(payload\) \{[\s\S]*?\n  if\(\$\('magpieForm'\)\)\{/, "  async function chooseAlbumFiles(){return {};}\n  if($('magpieForm')){"),ctx);return {ctx,el,requests,events};
+ vm.createContext(ctx);vm.runInContext(source.replace(/  (?:async )?function chooseAlbumFiles\(payload\) \{[\s\S]*?\n  if\(\$\('magpieForm'\)\)\{/, "  async function chooseAlbumFiles(){return {};}\n  if($('magpieForm')){"),ctx);return {ctx,el,requests,events};
 }
 test('submission selector enables mapped categories only',async()=>{
  const s=setup();await flush();assert.equal(s.el('magpieCategory').value,'stars');assert.equal(s.el('magpieSubmit').disabled,false);
@@ -103,11 +103,11 @@ test('album picker disables empty selections and submits only available IDs',asy
 test('single-file preview proceeds without an album selection',async()=>{
  const nodes=new Map();
  const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{disabled:false,addEventListener(){},replaceChildren(){},querySelectorAll(){return [];}});return nodes.get(selector);};
- let removed=false;
+ let removed=false,created=false;
  const dialog={querySelector:node,addEventListener(){},showModal(){},close(){},remove(){removed=true;}};
- const context={document:{createElement:()=>dialog,body:{appendChild(){}}},AbortController,setTimeout,clearTimeout,Date,esc:String,
+ const context={document:{createElement:()=>{created=true;return dialog;},body:{appendChild(){}}},AbortController,setTimeout,clearTimeout,Date,esc:String,
  api:async()=>({single_file:true,preview_id:null,files:[]})};
  vm.createContext(context);vm.runInContext(extract('chooseAlbumFiles'),context);
  assert.equal(JSON.stringify(await context.chooseAlbumFiles({url:'https://example.com/file'})),'{}');
- assert.equal(removed,true);
+ assert.equal(created,false);assert.equal(removed,false);
 });
