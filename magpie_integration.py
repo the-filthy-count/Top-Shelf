@@ -84,7 +84,7 @@ def connection():
     return validate_base(url), token
 
 
-def request(method, path, *, body=None, params=None, credentials=None):
+def request(method, path, *, body=None, params=None, credentials=None, read_timeout=12):
     base, token = credentials or connection()
     if not _slots.acquire(blocking=False):
         raise HTTPException(503, 'Magpie is busy. Try again shortly.')
@@ -94,19 +94,32 @@ def request(method, path, *, body=None, params=None, credentials=None):
             session.trust_env = False
             response = session.request(method, base + '/api/' + path,
                 headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/json'},
-                json=body, params=params, timeout=(3, 12), allow_redirects=False)
+                json=body, params=params, timeout=(3, read_timeout), allow_redirects=False)
             if not 200 <= response.status_code < 300:
                 messages = {401: 'Magpie token is invalid, expired or revoked. Create a new API token in Magpie.',
                     403: 'Magpie refused this API token.', 404: 'Magpie endpoint or download not found. Check its URL and version.',
                     409: 'Magpie rejected this operation: the URL may already be queued or the job state has changed.',
                     400: 'Magpie rejected the URL or destination. Check that the destination is writable and the URL is supported.',
                     422: 'Magpie rejected the submitted URL or destination.', 429: 'Magpie queue or request limit reached.'}
+                if path == 'downloads/preview' and response.status_code in {400, 409, 422, 429}:
+                    try:
+                        error = response.json()
+                        detail = error.get('detail') or error.get('error') if isinstance(error, dict) else None
+                        if isinstance(detail, str) and '<' not in detail:
+                            for secret in (token, (body or {}).get('password')):
+                                if secret:
+                                    detail = detail.replace(secret, '[redacted]')
+                            messages[response.status_code] = detail[:500]
+                    except ValueError:
+                        pass
                 raise HTTPException(502 if response.status_code not in {400,409,422,429} else response.status_code,
                                     messages.get(response.status_code, 'Magpie is unavailable or returned an unexpected response.'))
             try:
                 return response.json()
             except ValueError:
                 raise HTTPException(502, 'Magpie returned an invalid response. Check the configured URL.')
+    except requests.Timeout:
+        raise HTTPException(504, 'Magpie timed out while listing files. Retry the preview.' if path == 'downloads/preview' else 'Magpie request timed out. Check downloads before submitting again.')
     except requests.RequestException:
         raise HTTPException(502, 'Cannot reach Magpie. Check its URL, certificate and network connection.')
     finally:
@@ -201,7 +214,7 @@ def preview(body: Download):
     payload = {'url': body.url}
     if password is not None:
         payload['password'] = password
-    result = request('POST', 'downloads/preview', body=payload, credentials=credentials)
+    result = request('POST', 'downloads/preview', body=payload, credentials=credentials, read_timeout=100)
     if isinstance(result, dict) and result.get('single_file') is True:
         return {'single_file': True}
     if not isinstance(result, dict) or not result.get('preview_id') or not isinstance(result.get('files'), list):

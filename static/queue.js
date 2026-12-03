@@ -6668,12 +6668,8 @@
         });
       }
     }
-    const modeState = _bulkFolderState;
-    document.getElementById('bulkFolderSubmitBtn').disabled = true;
-    window.tsModalFetch('bulkFolderModal', '/api/filing-mode/queue?filename=' + encodeURIComponent(items[0].filename), {credentials:'same-origin'})
-      .then(r => { if (!r.ok) throw new Error('Could not load filing method'); return r.json(); })
-      .then(d => { if (_bulkFolderState === modeState && !modeState.modeChosen) _bulkFolderSetMode(d.mode); })
-      .catch(() => { if (_bulkFolderState === modeState && !modeState.modeChosen) window.toast?.('Choose a filing method before processing; the saved method could not be loaded.', {kind:'error'}); });
+    // Manual bulk sorting starts in Auto, independently of the library default.
+    _bulkFolderSetMode('auto');
 
 
     // Kick off per-file date + filmstrip loads. Bounded parallelism

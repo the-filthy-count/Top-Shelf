@@ -2071,8 +2071,8 @@
   const message=text=>{ $('magpieMessage').textContent=text; };
   async function api(path,method='GET',body,signal) {
     const r=await fetch('/api/magpie/'+path,{method,credentials:'same-origin',cache:'no-store',
-      headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal:signal||AbortSignal.timeout(20000)});
-    const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:'Magpie request failed');return d;
+      headers:body?{'Content-Type':'application/json'}:undefined,body:body?JSON.stringify(body):undefined,signal:signal||AbortSignal.timeout(path==='downloads/preview'?110000:20000)});
+    const d=await r.json();if(!r.ok)throw Error(typeof d.detail==='string'?d.detail:typeof d.error==='string'?d.error:`Magpie request failed (HTTP ${r.status})`);return d;
   }
   function stop(){generation++;readController?.abort();readController=null;}
   async function load(){
@@ -2148,7 +2148,7 @@
         controller?.abort();controller=new AbortController();const current=controller;
         clearTimeout(timer);preview=null;list.replaceChildren();update();
         status.innerHTML='<span class="loader" role="status" aria-label="Loading album"></span>';
-        const timeout=setTimeout(()=>current.abort(),20000);
+        const timeout=setTimeout(()=>current.abort(),110000);
         try{
           const data=initialData || await api('downloads/preview','POST',{url:payload.url,...(payload.password?{password:payload.password}:{})},current.signal);
           if(closed || controller!==current)return;

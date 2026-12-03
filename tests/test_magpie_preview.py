@@ -36,6 +36,7 @@ class PreviewTests(unittest.TestCase):
         self.preview()
         self.ns['enqueue'](self.body)
         calls=self.request.call_args_list
+        self.assertEqual(calls[0].kwargs['read_timeout'],100)
         self.assertEqual(calls[0].kwargs['credentials'],calls[1].kwargs['credentials'])
         self.assertEqual(calls[0].kwargs['body']['password'],'secret')
         self.assertEqual(calls[1].kwargs['body']['password'],'secret')
