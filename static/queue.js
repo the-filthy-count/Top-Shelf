@@ -3827,7 +3827,8 @@
     if (heading) heading.textContent = action.edit_details ? 'File details' : 'Scene Search';
     _qSelectedFile = filename;
     document.querySelector(".qs-sources").open = false;
-    document.getElementById('searchFileLabel').textContent = `File: ${filename}`;
+    const recordedDate = _bulkFolderRecordedDate((window._queueFiles || []).find(file => file.filename === filename));
+    document.getElementById('searchFileLabel').textContent = `File: ${filename}` + (recordedDate ? ` · File date: ${recordedDate}` : '');
     document.getElementById('searchFileLabel').style.display = 'inline-block';
     // Show the modal IMMEDIATELY before any awaits — the user clicked
     // a button, they should see the modal frame within a frame or two.
@@ -4725,10 +4726,10 @@
    * `_qsHighlight`, `_qsPerformerCsvHtml`) live in ts-utils.js so
    * /queue can share them. CSS `.qs-match` is per-page (below). */
 
-  /* Surface codec / resolution / duration / size of the queue file
+  /* Surface file date / codec / resolution / duration / size of the queue file
    * being searched, alongside the filename in the modal header. Ships
    * a one-liner like:
-   *    Filing: abc.mp4 · 1920×1080 · h264 · 28m 14s · 412 MB
+   *    Filing: abc.mp4 · File date: 2026-12-03 · 1920×1080 · h264 · 28m 14s · 412 MB
    * Falls back gracefully when ffprobe can't read the file (`null`
    * fields are skipped). */
   function _fmtResLabel(w, h) {
@@ -4760,6 +4761,7 @@
       if (!r.ok) return;
       const d = await r.json();
       const bits = [`Filing: ${filename}`];
+      if (d.file_date) bits.push(`File date: ${d.file_date}`);
       const res = _fmtResLabel(d.width, d.height);
       if (res) bits.push(res);
       if (d.codec) bits.push(String(d.codec).toUpperCase());

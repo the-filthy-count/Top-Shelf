@@ -35777,7 +35777,9 @@ async def queue_file_probe(filename: str):
     if video is None or not video.is_file():
         return JSONResponse({"error": "File not found"}, status_code=404)
     values = await run_in_threadpool(_cached_queue_media, video, filename, stream=True)
-    return {"filename": filename, "codec": values.get("media_codec"),
+    from app.core.filing_modes import recorded_date
+    file_date = await run_in_threadpool(recorded_date, db, filename, video)
+    return {"filename": filename, "file_date": file_date, "codec": values.get("media_codec"),
             "width": values.get("media_width"), "height": values.get("media_height"),
             "duration": values.get("media_duration"), "size_mb": round(video.stat().st_size / 1024 / 1024, 1)}
 
