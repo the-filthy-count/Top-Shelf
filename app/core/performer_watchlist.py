@@ -59,6 +59,30 @@ def validate(payload):
 def name_key(value):
     return ''.join(c for c in unicodedata.normalize('NFKC', str(value or '')).casefold() if c.isalnum())
 
+def duplicate_entry(conn, name, aliases, exclude_id=None):
+    """Compare all submitted names against saved and confirmed profile aliases."""
+    wanted = {name_key(value) for value in [name, *aliases]} - {''}
+    for row in conn.execute('SELECT id,name,aliases,confirmed,linked_profiles FROM performer_watchlist'):
+        identity, saved_name, saved_aliases, confirmed, linked = row
+        if identity == exclude_id:
+            continue
+        names = [saved_name, *json.loads(saved_aliases or '[]')]
+        profiles = list(json.loads(linked or '{}').values())
+        if confirmed:
+            profiles.append(json.loads(confirmed))
+        for profile in profiles:
+            if not isinstance(profile, dict):
+                continue
+            names.append(profile.get('name'))
+            profile_aliases = profile.get('aliases') or []
+            if isinstance(profile_aliases, str):
+                profile_aliases = profile_aliases.split(',')
+            names.extend(a.get('name', '') if isinstance(a, dict) else a for a in profile_aliases)
+        if wanted & {name_key(value) for value in names}:
+            return {'id': identity, 'name': saved_name}
+    return None
+
+
 def matches_names(hit, names):
     wanted = {name_key(name) for name in names} - {''}
     aliases = hit.get('aliases') or []

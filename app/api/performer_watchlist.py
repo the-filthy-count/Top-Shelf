@@ -15,8 +15,9 @@ def add(payload: dict = Body(...)):
     except ValueError as exc: raise HTTPException(400,str(exc))
     with db.get_conn() as c:
         c.execute('BEGIN IMMEDIATE')
-        if c.execute('SELECT 1 FROM performer_watchlist WHERE lower(name)=lower(?)',(values[0],)).fetchone():
-            raise HTTPException(409,'That name is already on the watchlist')
+        duplicate = watch.duplicate_entry(c, values[0], json.loads(values[1]))
+        if duplicate:
+            raise HTTPException(409, f"Name or alias already belongs to {duplicate['name']} on the watchlist")
         identity = c.execute('INSERT INTO performer_watchlist(name,aliases,notes,source_url) VALUES(?,?,?,?)',values).lastrowid
         c.commit()
     watch._wake.set()
@@ -55,8 +56,9 @@ def edit(identity: int, payload: dict = Body(...)):
     except ValueError as exc: raise HTTPException(400,str(exc))
     with db.get_conn() as c:
         c.execute('BEGIN IMMEDIATE')
-        if c.execute('SELECT 1 FROM performer_watchlist WHERE lower(name)=lower(?) AND id!=?',(values[0],identity)).fetchone():
-            raise HTTPException(409,'That name is already on the watchlist')
+        duplicate = watch.duplicate_entry(c, values[0], json.loads(values[1]), exclude_id=identity)
+        if duplicate:
+            raise HTTPException(409, f"Name or alias already belongs to {duplicate['name']} on the watchlist")
         row=c.execute('SELECT * FROM performer_watchlist WHERE id=?',(identity,)).fetchone()
         if not row: raise HTTPException(404,'Entry not found')
         try: details=watch.validate_details(payload.get('details', json.loads(row['details'])))

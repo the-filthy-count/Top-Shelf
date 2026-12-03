@@ -21292,11 +21292,12 @@ def home_downloaded_scene_thumb(row_id: int):
     row = db.processed_file_get_by_id(row_id)
     if row and row.get("status") == "filed" and row.get("destination"):
         video = Path(row["destination"])
-        if video.is_file():
-            for suffix in ("-thumb.webp", "-thumb.jpg", "-thumb.png", ".jpg", ".webp"):
-                thumb = video.with_name(video.stem + suffix)
-                if thumb.is_file():
-                    return FileResponse(str(thumb))
+        # Remuxing can change the video extension after filing. Artwork is
+        # keyed by the stem, so an old history extension must not hide it.
+        for suffix in ("-thumb.webp", "-thumb.jpg", "-thumb.png", ".jpg", ".webp"):
+            thumb = video.with_name(video.stem + suffix)
+            if thumb.is_file():
+                return FileResponse(str(thumb))
     return FileResponse(str(Path(__file__).parent / "static" / "img" / "missing.webp"))
 
 
