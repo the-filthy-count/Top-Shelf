@@ -513,6 +513,28 @@
     }
   }
 
+  function _filingJobCards(jobs) {
+    var seen = new Set();
+    return jobs.filter(function (job) {
+      if (!job.file_id || seen.has(job.file_id)) return false;
+      seen.add(job.file_id);
+      return true;
+    }).map(function (job) {
+      var paused = job.state === 'pending';
+      var filing = /filing|moving|writing/i.test(job.phase || '');
+      var retry = Number(job.available_at) * 1000;
+      var details = [job.filename, job.phase, job.error].filter(Boolean);
+      if (paused) details.push(retry > Date.now()
+        ? 'Retry at ' + new Date(retry).toLocaleTimeString() : 'Waiting to retry');
+      return {slot:'filing:' + job.file_id, section:'queue',
+        label:paused ? 'Paused' : filing ? 'Filing' : 'Matching',
+        taskState:paused ? 'paused' : 'running',
+        indeterminate:!paused, pct:0,
+        iconHtml:'<i class="fa-solid fa-list-check"></i>',
+        tooltip:details.join(' · ')};
+    });
+  }
+
   function _renderSidebarStack(data) {
     var ix = (data && data.library_index) || {};
     var p3 = (data && data.phash3) || {};
@@ -520,17 +542,12 @@
     var dl = (data && data.downloads) || {};
     _sidebarFlushExpired();
     var cards = [];
-    var pausedFiling = data?.paused_filing;
-    if (pausedFiling && pausedFiling.count > 0) {
-      var pausedDetails = (pausedFiling.files || []).map(function (file) {
-        var retry = Number(file.available_at) * 1000;
-        return file.filename + ' · ' + (file.error || 'Waiting for database cooldown') +
-          (retry > Date.now() ? ' · Retry at ' + new Date(retry).toLocaleTimeString() : ' · Waiting to retry');
-      }).join('\n');
-      cards.push(_sidebarNotifCardHtml({slot:'paused_filing', label:'Filing', taskState:'paused',
-        section:'queue', pct:0, indeterminate:false,
-        iconHtml:'<span class="ts-sidebar-notif__count">' + esc(String(pausedFiling.count)) + '</span>',
-        tooltip:pausedFiling.count + ' file(s) paused for database cooldown\n' + pausedDetails}));
+    var filingJobs = _filingJobCards(data?.filing_jobs || []);
+    filingJobs.forEach(function (job) { cards.push(_sidebarNotifCardHtml(job)); });
+    // These per-file jobs supersede the old aggregate views of the same work.
+    if (filingJobs.length) {
+      delete _sidebarSticky.pipeline;
+      delete _sidebarSticky.sort_queue;
     }
     var deleting = new Set([...(data?.deleting || []), ..._localDeletions]);
     deleting.forEach(function (filename) {
@@ -543,7 +560,7 @@
       _sidebarNoteRunning(slot, opts);
       cards.push(_sidebarNotifCardHtml(opts));
     }
-    if (data && data.running) {
+    if (!filingJobs.length && data && data.running) {
       var total = Math.max(0, parseInt(data.pipeline_total, 10) || 0);
       var done = Math.max(0, parseInt(data.pipeline_done, 10) || 0);
       _emit("pipeline", {
@@ -567,7 +584,7 @@
     var mq = (data && data.manual_queue) || {};
     var mqRemaining = Math.max(0, parseInt(mq.remaining, 10) || 0);
     var mqPeak      = Math.max(mqRemaining, parseInt(mq.peak, 10) || 0);
-    if (mqRemaining > 0 && mqPeak > 0) {
+    if (!filingJobs.length && mqRemaining > 0 && mqPeak > 0) {
       var mqDone = Math.max(0, mqPeak - mqRemaining);
       var mqCur  = healthBasename(mq.current || "");
       var mqDisplay = String(mq.current_display || "").trim();

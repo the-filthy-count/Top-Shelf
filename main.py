@@ -18906,6 +18906,17 @@ def _paused_filing_snapshot():
     return {'count': len(rows), 'files': [dict(row) for row in rows[:8]]}
 
 
+def _filing_jobs_snapshot():
+    """One stable sidebar identity per active or waiting filing job."""
+    with db.get_conn() as conn:
+        rows = conn.execute("""SELECT j.file_id, a.current_path AS filename,
+            j.state, j.phase, j.error, j.available_at
+            FROM processing_jobs j JOIN file_assets a ON a.id=j.file_id
+            WHERE j.state='running' OR (j.state='pending' AND j.phase='Provider locked')
+            ORDER BY j.updated_at, j.file_id""").fetchall()
+    return [dict(row) for row in rows]
+
+
 @app.get("/api/activity/banner")
 async def api_activity_banner():
     db.notifications_delete_expired()
@@ -18928,7 +18939,7 @@ async def api_activity_banner():
         "remaining":       mq_snap["count"],
     }
     return {
-        "paused_filing": await run_in_threadpool(_paused_filing_snapshot),
+        "filing_jobs": await run_in_threadpool(_filing_jobs_snapshot),
         "deleting": list(_queue_deletions),
         "running": processing_state["running"],
         "current_file": processing_state["current_file"] or "",

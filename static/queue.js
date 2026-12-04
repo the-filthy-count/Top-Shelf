@@ -333,30 +333,10 @@
   }
 
   function _renderQueueActivity() {
+    // The shared activity banner owns job rendering on every page.
+    // Do not render a second page-local view of the same pipeline.
     const panel = document.getElementById('queueActivity');
-    if (!panel) return;
-    const sidebarSlot = document.querySelector('.ts-sidebar__footer');
-    if (sidebarSlot && panel.parentNode !== sidebarSlot) sidebarSlot.prepend(panel);
-    panel.hidden = !sidebarSlot || !(_queueActivity?.running || _queueActivity?.locked);
-    const url = queueMode === 'movies' ? '/api/movies/queue' : '/api/queue';
-    const read = _queuePayloadReads.get(url);
-    const elapsed = read ? Math.floor((Date.now() - read.started) / 1000) : null;
-    const view = _queueActivityView(_queueActivity, elapsed, _queueActivityError);
-    document.getElementById('queueActivityTitle').textContent = view.title;
-    const folder = document.getElementById('queueActivityDetail');
-    folder.textContent = view.folder;
-    folder.title = view.folder;
-    document.getElementById('queueActivityCount').textContent = view.count;
-    const stateIcon = document.getElementById('queueActivityState');
-    const locked = view.title === 'Cooldown';
-    const paused = view.title === 'Reconnecting';
-    stateIcon.className = 'fa-solid fa-' + (locked ? 'lock' : paused ? 'pause' : 'play');
-    stateIcon.setAttribute('aria-label', locked ? 'Cooldown' : paused ? 'Paused' : 'Running');
-    panel.title = view.tooltip;
-    const progress = document.getElementById('queueActivityProgress');
-    progress.style.width = (view.percent || 0) + '%';
-    document.getElementById('queueActivityHeader').dataset.state = _queueActivityError ? 'error'
-      : (!_queueActivity || (_queueActivity.running && view.percent === null) ? 'indeterminate' : 'loading');
+    if (panel) panel.hidden = true;
   }
 
   function _cancelQueuePayloadReads() {
