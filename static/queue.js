@@ -4378,6 +4378,26 @@
   let _qConfirmBaseTitle = '';
   let _qConfirmTitleEdited = false;
   let _qSceneSelectionSeq = 0;
+  async function useThisSceneButton(idx, button) {
+    if (button.disabled) return;
+    const original = button.innerHTML;
+    const width = button.style.minWidth;
+    button.style.minWidth = button.getBoundingClientRect().width + 'px';
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    button.innerHTML = '<span class="loader" role="status" aria-label="Loading match"></span>';
+    try {
+      await useThisScene(idx);
+    } catch (error) {
+      if (error?.name !== 'AbortError') window.toast('Could not load match: ' + (error.message || error));
+    } finally {
+      button.innerHTML = original;
+      button.style.minWidth = width;
+      button.disabled = false;
+      button.removeAttribute('aria-busy');
+    }
+  }
+
   async function useThisScene(idx, sceneOverride, storedMatch) {
     if (!_qSelectedFile) { window.toast('No file selected'); return; }
     const selection = ++_qSceneSelectionSeq;
@@ -4948,7 +4968,7 @@
     const canFile = !!m.date;
     const useBtn = _qSelectedFile
       ? (canFile
-        ? `<button type="button" onclick="event.stopPropagation();useThisScene(${idx})" style="flex-shrink:0;background:linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.30) 0%, rgba(var(--brand-accent-rgb), 0.18) 100%);border:1px solid rgba(var(--brand-accent-rgb), 0.55);border-radius:8px;color:var(--text);padding:8px 14px;cursor:pointer;font-family:var(--secs);font-size:var(--text-body);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;display:inline-flex;align-items:center;gap:6px"><i class="fa-solid fa-check"></i> Use this match</button>`
+        ? `<button type="button" onclick="event.stopPropagation();useThisSceneButton(${idx},this)" style="flex-shrink:0;background:linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.30) 0%, rgba(var(--brand-accent-rgb), 0.18) 100%);border:1px solid rgba(var(--brand-accent-rgb), 0.55);border-radius:8px;color:var(--text);padding:8px 14px;cursor:pointer;font-family:var(--secs);font-size:var(--text-body);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;display:inline-flex;align-items:center;gap:6px"><i class="fa-solid fa-check"></i> Use this match</button>`
         : `<span style="font-size:var(--text-small);color:var(--muted);flex-shrink:0" title="No date">No date</span>`)
       : `<span style="font-size:var(--text-small);color:var(--text);flex-shrink:0">No file selected</span>`;
     const rowClickable = true;
@@ -5135,7 +5155,7 @@
         const canFile = !!row.date;
         const useBtn = _qSelectedFile
           ? (canFile
-            ? `<button type="button" onclick="event.stopPropagation();useThisScene(${idx})" style="flex-shrink:0;background:linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.30) 0%, rgba(var(--brand-accent-rgb), 0.18) 100%);border:1px solid rgba(var(--brand-accent-rgb), 0.55);border-radius:8px;color:var(--text);padding:8px 14px;cursor:pointer;font-family:var(--secs);font-size:var(--text-body);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;transition:background 0.15s, border-color 0.15s" onmouseenter="this.style.background='linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.45) 0%, rgba(var(--brand-accent-rgb), 0.28) 100%)';this.style.borderColor='rgba(var(--brand-accent-rgb), 0.85)'" onmouseleave="this.style.background='linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.30) 0%, rgba(var(--brand-accent-rgb), 0.18) 100%)';this.style.borderColor='rgba(var(--brand-accent-rgb), 0.55)'"><i class="fa-solid fa-check"></i> Use this match</button>`
+            ? `<button type="button" onclick="event.stopPropagation();useThisSceneButton(${idx},this)" style="flex-shrink:0;background:linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.30) 0%, rgba(var(--brand-accent-rgb), 0.18) 100%);border:1px solid rgba(var(--brand-accent-rgb), 0.55);border-radius:8px;color:var(--text);padding:8px 14px;cursor:pointer;font-family:var(--secs);font-size:var(--text-body);font-weight:600;letter-spacing:0.04em;text-transform:uppercase;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;transition:background 0.15s, border-color 0.15s" onmouseenter="this.style.background='linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.45) 0%, rgba(var(--brand-accent-rgb), 0.28) 100%)';this.style.borderColor='rgba(var(--brand-accent-rgb), 0.85)'" onmouseleave="this.style.background='linear-gradient(135deg, rgba(var(--brand-accent-rgb), 0.30) 0%, rgba(var(--brand-accent-rgb), 0.18) 100%)';this.style.borderColor='rgba(var(--brand-accent-rgb), 0.55)'"><i class="fa-solid fa-check"></i> Use this match</button>`
             : `<span style="font-size:var(--text-small);color:var(--muted);flex-shrink:0" title="No date">No date</span>`)
           : `<span style="font-size:var(--text-small);color:var(--text);flex-shrink:0">No file selected</span>`;
         // Headshot pile slot — populated by `_hydratePerfPiles` once
