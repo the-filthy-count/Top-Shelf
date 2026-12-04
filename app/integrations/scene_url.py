@@ -81,6 +81,11 @@ def parse_page(html, url):
                 walk(value.get(key))
     for data in page.json:
         walk(data)
+    host = (urlsplit(url).hostname or '').lower()
+    if (host == 'adultdvdempire.com' or host.endswith('.adultdvdempire.com')
+            or host == 'adultempire.com' or host.endswith('.adultempire.com')):
+        if not nodes and not page.meta.get('og:title') and re.search(r'class=["\'][^"\']*\bage-verify\b', html, re.I):
+            raise ValueError('Adult DVD Empire returned an age-verification/sign-in page instead of scene metadata. The importer does not share your browser login. Use a database match or enter the scene details manually.')
     node = next((n for n in nodes if n.get('url') == url), nodes[0] if nodes else {})
     meta = page.meta
     image = node.get('thumbnailUrl') or meta.get('og:image') or meta.get('twitter:image') or ''
