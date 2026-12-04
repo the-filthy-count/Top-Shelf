@@ -515,7 +515,7 @@
 
   function _filingJobCards(jobs) {
     var seen = new Set();
-    return jobs.filter(function (job) {
+    var cards = jobs.filter(function (job) {
       if (!job.file_id || seen.has(job.file_id)) return false;
       seen.add(job.file_id);
       return true;
@@ -533,6 +533,15 @@
         iconHtml:'<i class="fa-solid fa-list-check"></i>',
         tooltip:details.join(' · ')};
     });
+    var paused = cards.filter(function (card) { return card.taskState === 'paused'; });
+    var active = cards.filter(function (card) { return card.taskState !== 'paused'; });
+    if (paused.length) active.push({slot:'filing:paused', section:'queue',
+      label:'Paused', taskState:'paused', indeterminate:false, pct:0,
+      iconHtml:'<span class="ts-sidebar-notif__count">' + paused.length + '</span>',
+      tooltip:paused.length + ' file(s) waiting to file\n' + paused.map(function (card) {
+        return card.tooltip;
+      }).join('\n')});
+    return active;
   }
 
   function _renderSidebarStack(data) {
