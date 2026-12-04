@@ -33,13 +33,48 @@ def save_review(db, filename, matches, source, phash):
     db.queue_suggestions_add(filename, list(rows.values()))
 
 
+def eligible_candidate(scene, phash, performers):
+    """Use the manual-search exact-hash OR complete-cast rule."""
+    import unicodedata
+    if distance(scene, phash) == 0:
+        return True
+    def normal(value):
+        return ''.join(c for c in unicodedata.normalize('NFKC', str(value or '')).lower() if c.isalnum())
+    wanted = {normal(name) for name in performers if normal(name)}
+    if not wanted:
+        return True
+    names = set()
+    for entry in scene.get('performers') or []:
+        person = entry.get('performer') or entry
+        names.add(normal(person.get('name')))
+        aliases = person.get('aliases') or []
+        if isinstance(aliases, str):
+            aliases = aliases.split(',')
+        names.update(normal(alias.get('name') if isinstance(alias, dict) else alias) for alias in aliases)
+    return wanted.issubset(names)
+
+
 def review_filenames(db):
-    """Expose saved fingerprint conflicts to the queue without treating misses as review."""
+    """Revalidate legacy conflict evidence against current search details."""
+    import json
     with db.get_conn() as conn:
-        return {row[0] for row in conn.execute("""SELECT DISTINCT filename
-            FROM queue_suggestions
+        rows = conn.execute("""SELECT filename,payload_json FROM queue_suggestions
             WHERE json_valid(payload_json)
-              AND json_extract(payload_json, '$._fingerprint_review')=1""")}
+              AND json_extract(payload_json, '$._fingerprint_review')=1""").fetchall()
+    records, candidates = {}, {}
+    for filename, payload in rows:
+        if filename not in records:
+            try:
+                records[filename] = db.queue_search_record(filename)
+            except ValueError:
+                records[filename] = None
+        record = records[filename]
+        if not record:
+            continue
+        scene = json.loads(payload)
+        if eligible_candidate(scene, record['technical'].get('phash'), record['fields'].get('performers') or []):
+            candidates.setdefault(filename, set()).add((scene.get('_source'), scene.get('id')))
+    return {filename for filename, ids in candidates.items() if len(ids) > 1}
 
 
 def merge_review_candidates(results, suggestions, sources=None):

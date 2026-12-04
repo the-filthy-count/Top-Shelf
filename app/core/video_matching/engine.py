@@ -68,11 +68,13 @@ class MatchingEngine:
         from app.core.filing_modes import presort_performer_guard, scene_contains_performer
         target = await asyncio.to_thread(presort_performer_guard, db, video, filing_mode)
         def accept(scene, source):
-            valid = not target or scene_contains_performer(scene, source, target)
+            from app.core.fingerprint_selection import eligible_candidate
+            valid = (not target or scene_contains_performer(scene, source, target)) and eligible_candidate(
+                scene, media['phash'], (record.get('fields') or {}).get('performers') or [])
             if not valid:
-                self.emit('Ignoring fingerprint match: pre-sort performer is not in the cast')
+                self.emit('Ignoring fingerprint candidate: it fails the hash/cast eligibility rules')
                 journal.write('rejected_fingerprint', {'source': source, 'id': scene.get('id'),
-                    'performer_id': target['id']}, result={'reason': 'Pre-sort performer is not in the cast'})
+                    'performer_id': target['id'] if target else None}, result={'reason': 'Candidate fails hash/cast eligibility rules'})
             return valid
         saved = json.loads(media.get('pipeline_match_json') or 'null')
         if saved and saved.get('evidence') != 'download_id' and not accept(saved['scene'], saved['source']):
