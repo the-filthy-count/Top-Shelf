@@ -19916,6 +19916,12 @@ def search_scenes(payload: dict):
         if performer or studio:
             required = [name.strip() for name in (performer or "").split(",") if name.strip()]
             results = [scene for scene in results if _suggestion_identity_matches(required, studio or "", scene)]
+        # Fingerprint review evidence is independent of title/date/studio search.
+        # Keep the original candidates available when that narrower search misses.
+        if queue_record and queue_record['technical'].get('status') == 'unmatched':
+            from app.core.fingerprint_selection import merge_review_candidates
+            results = merge_review_candidates(
+                results, db.queue_suggestions_for_file(queue_record['filename']), sources_filter)
         # Format for UI
         formatted = []
         for scene in results:

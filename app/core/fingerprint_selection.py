@@ -40,3 +40,32 @@ def review_filenames(db):
             FROM queue_suggestions
             WHERE json_valid(payload_json)
               AND json_extract(payload_json, '$._fingerprint_review')=1""")}
+
+
+def merge_review_candidates(results, suggestions, sources=None):
+    """Include the evidence behind a conflict even when text search finds nothing.
+
+    These are candidates for human review, never automatic match approvals.
+    The manual-search cast/fingerprint gate still applies in the client.
+    """
+    import json
+    merged = list(results)
+    positions = {(s.get('_source'), str(s.get('id'))): i for i, s in enumerate(merged)}
+    for row in suggestions:
+        try:
+            scene = json.loads(row.get('payload_json') or '{}')
+        except (ValueError, TypeError):
+            continue
+        if not isinstance(scene, dict) or not scene.get('_fingerprint_review') or not scene.get('id'):
+            continue
+        source = row['source_db']
+        if sources and source.upper() not in sources:
+            continue
+        scene = dict(scene, _source=source)
+        key = (source, str(scene['id']))
+        if key in positions:
+            merged[positions[key]] = dict(merged[positions[key]], **scene)
+        else:
+            positions[key] = len(merged)
+            merged.append(scene)
+    return merged
