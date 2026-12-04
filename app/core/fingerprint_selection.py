@@ -31,3 +31,12 @@ def save_review(db, filename, matches, source, phash):
         }
     db.update_file(filename, status='unmatched')
     db.queue_suggestions_add(filename, list(rows.values()))
+
+
+def review_filenames(db):
+    """Expose saved fingerprint conflicts to the queue without treating misses as review."""
+    with db.get_conn() as conn:
+        return {row[0] for row in conn.execute("""SELECT DISTINCT filename
+            FROM queue_suggestions
+            WHERE json_valid(payload_json)
+              AND json_extract(payload_json, '$._fingerprint_review')=1""")}

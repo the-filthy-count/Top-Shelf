@@ -18132,6 +18132,8 @@ def _build_queue_snapshot() -> dict:
     # subdirectory-prefixed key stored on the row (``scene.mp4`` for
     # a root file, ``Jane Smith/scene.mp4`` for one nested under a
     # performer-named folder).
+    from app.core.fingerprint_selection import review_filenames
+    fingerprint_reviews = review_filenames(db)
     rel_entries: list[tuple[str, Path]] = _scene_source_video_relpaths(source_dir, settings)
     # Vice-scope files live in `<vice_download_watch_dir>/<Vice Name>/…`
     # (they DON'T hop through source_dir — see
@@ -18379,6 +18381,9 @@ def _build_queue_snapshot() -> dict:
             "has_phash":        bool(_row_phash),
             "phash":            _row_phash,
             "previously_filed": prev_status == "filed",
+            "review_required": prev_status == "unmatched" and rel in fingerprint_reviews,
+            "review_reason": ("Competing fingerprint matches; select the correct scene manually."
+                              if prev_status == "unmatched" and rel in fingerprint_reviews else ""),
             "prev_status":      prev_status,
             "scope":            row_scope or "scene",
             "match_title":      hrow.get("match_title") or "",
