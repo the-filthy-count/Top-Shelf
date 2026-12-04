@@ -4859,7 +4859,10 @@
     // If runQueueSearch has already painted real results, leave them
     // alone — those renders prepend the stored match themselves.
     if (Array.isArray(window._qSearchResults) && window._qSearchResults.length) return;
-    window._qSearchResults = [_qsBuildStoredMatchResult()];
+    const stored = _qsBuildStoredMatchResult();
+    const performer = [_perfPillsValue(), document.getElementById('srchPerformer')?.value || ''].filter(Boolean).join(',');
+    if (!_qsMatchesSearchCast(stored, performer)) return;
+    window._qSearchResults = [stored];
     el.innerHTML = `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">${_qsRenderStoredMatchRow(0)}</div>`;
   }
   // Build a /api/search-shaped row from the stored match so the existing
@@ -4901,6 +4904,25 @@
       if (selected) card.querySelector('.qs-use button')?.focus({preventScroll:true});
     });
   }
+  function _qsMatchesSearchCast(row, performer) {
+    if (_qsPhashComparison(row).state === 'exact') return true;
+    const normal = value => String(value || '').normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const wanted = String(performer || '').split(',').map(normal).filter(Boolean);
+    // With no performer constraint, title/studio searches remain available.
+    if (!wanted.length) return true;
+    const cast = String(row.performers || '').split(',');
+    for (const entry of row._raw?.performers || []) {
+      const person = entry.performer || entry;
+      cast.push(person.name || '');
+      const aliases = person.aliases || [];
+      for (const alias of Array.isArray(aliases) ? aliases : String(aliases).split(',')) {
+        cast.push(typeof alias === 'object' ? alias.name || '' : alias);
+      }
+    }
+    const names = new Set(cast.map(normal).filter(Boolean));
+    return wanted.every(name => names.has(name));
+  }
+
   function matchEvidence(row) {
     const clues = [];
     const names = value => String(value || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -5089,6 +5111,8 @@
         }
         prependedStored = true;
       }
+      combined = combined.filter(row => _qsMatchesSearchCast(row, performer));
+      window._qSearchResults = combined;
       if (!combined.length) { resultsEl.innerHTML = `<div class="empty">${sourceWarnings ? 'No matches returned by the available sources. Some sources were unavailable; see sidebar alerts. Try removing the date or studio filter.' : 'No results found. Try removing the date or studio filter.'}</div>`; return; }
       window._qSearchResults = combined;
       // Build the highlight set ONCE per search from the title +
