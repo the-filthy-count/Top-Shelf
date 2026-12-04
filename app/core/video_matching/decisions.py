@@ -39,7 +39,7 @@ def distance(scene, phash):
     return min(found) if found else None
 
 
-def fingerprint(rows, phash):
+def fingerprint(rows, phash, title=None):
     by_id = {}
     for row in rows or []:
         if not isinstance(row, dict) or not row.get('id'):
@@ -57,6 +57,14 @@ def fingerprint(rows, phash):
         return Decision('review', reason='Competing results with incomplete fingerprint evidence')
     best = min(rank for rank,_ in by_id.values())
     winners = [row for rank,row in by_id.values() if rank == best]
+    if best == 0 and len(winners) > 1 and title:
+        # Filename sequence prefixes are not scene-title evidence.
+        query = re.sub(r'^\s*\d+\s*[-_. ]+\s*', '', str(title))
+        scored = [(title_score(row.get('title'), query) or 0, row) for row in winners]
+        strongest = max(score for score, _ in scored)
+        title_winners = [row for score, row in scored if score == strongest]
+        if strongest >= .9 and len(title_winners) == 1:
+            return Decision('matched', title_winners[0], 'Exact fingerprints resolved by unique strong title agreement')
     return (Decision('matched', winners[0], 'Unique closest fingerprint') if len(winners) == 1
             else Decision('review', reason='Equally close fingerprints identify different scenes'))
 

@@ -36,7 +36,7 @@ def _score(title, query):
     from app.core.video_matching.decisions import title_score
     return title_score(title,query)
 
-def rank_manual_results(rows, query, performers=''):
+def rank_manual_results(rows, query, performers='', *, keep_all=False):
     query = title_query(query, performers)
     if not query:
         return list(rows)
@@ -50,6 +50,8 @@ def rank_manual_results(rows, query, performers=''):
                     titles.append(movie.get('title') or movie.get('name'))
         scores = [_score(title, query) for title in titles if title]
         scores = [score for score in scores if score is not None]
-        if scores:
-            ranked.append((max(scores), index, row))
+        if scores or keep_all:
+            # Even noisy filenames can order eligible results without discarding any.
+            fallback = max((SequenceMatcher(None, normal(t), query).ratio() for t in titles if t), default=0) * .5
+            ranked.append((max(scores) if scores else fallback, index, row))
     return [row for _, _, row in sorted(ranked, key=lambda item: (-item[0], item[1]))]

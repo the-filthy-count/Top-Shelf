@@ -2728,7 +2728,7 @@ def search_all_databases(term: str = None, title: str = None, performer: str = N
                          studio: str = None, date_from: str = None,
                          date_to: str = None,
                          sources: set[str] | None = None,
-                         title_first: bool = False, require_studio: bool = True) -> list:
+                         title_first: bool = False, require_studio: bool = True, manual_cast: bool = False) -> list:
     """
     Search the configured databases, merge and deduplicate results.
 
@@ -2787,6 +2787,9 @@ def search_all_databases(term: str = None, title: str = None, performer: str = N
             if combined:
                 for s in (search_scenes_on_db(endpoint, api_key, combined) or []):
                     results.append((s, source_name))
+            if manual_cast and performer:
+                for scene in (search_scenes_on_db(endpoint, api_key, performer) or []):
+                    results.append((scene, source_name))
             if date_from or date_to:
                 results = [(scene, src) for scene, src in results
                            if scene.get("release_date") and
@@ -2910,7 +2913,7 @@ def search_all_databases(term: str = None, title: str = None, performer: str = N
         jobs.append((name, lambda name=name: review_sources.search(name, performer, title or term)))
     if iafd_enabled:
         jobs.append(("IAFD", _search_iafd))
-    completed = run_sources(jobs, cache_key=(term, title, performer, studio, date_from, date_to, title_first))
+    completed = run_sources(jobs, cache_key=(term, title, performer, studio, date_from, date_to, title_first, manual_cast))
     for scene, source_name in completed:
         sid = scene.get("id")
         key = (source_name, sid)
@@ -19899,29 +19902,19 @@ def search_scenes(payload: dict):
     try:
         results = search_all_databases(
             term=term, title=title, performer=performer,
-            studio=studio, date_from=date_from, date_to=date_to,
-            sources=sources_filter, title_first=True,
+            studio=None, date_from=None, date_to=None,
+            sources=sources_filter, title_first=True, require_studio=False, manual_cast=True,
         )
-        # Only manual title queries use this gate; performer-only searches stay broad.
         warnings = getattr(results, "warnings", [])
-        if title or term:
-            from app.core.scene_relevance import rank_manual_results
-            results = rank_manual_results(results, title or term, performer or "")
-        if queue_record:
-            from app.core.queue_records import saved_ids
-            from app.core.suggestion_guard import bind_saved_identities
-            linked = saved_ids(queue_record)
-            results = [bound for scene in results
-                       if (bound := bind_saved_identities(scene, queue_record['fields']['performers'], linked, queue_record.get('studio_link'))) is not None]
-        if performer or studio:
-            required = [name.strip() for name in (performer or "").split(",") if name.strip()]
-            results = [scene for scene in results if _suggestion_identity_matches(required, studio or "", scene)]
         # Fingerprint review evidence is independent of title/date/studio search.
         # Keep the original candidates available when that narrower search misses.
         if queue_record and queue_record['technical'].get('status') == 'unmatched':
             from app.core.fingerprint_selection import merge_review_candidates
             results = merge_review_candidates(
                 results, db.queue_suggestions_for_file(queue_record['filename']), sources_filter)
+        # Title is ranking evidence, never an eligibility gate in manual search.
+        from app.core.scene_relevance import rank_manual_results
+        results = rank_manual_results(results, title or term or '', performer or '', keep_all=True)
         # Format for UI
         formatted = []
         for scene in results:

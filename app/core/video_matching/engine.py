@@ -99,10 +99,11 @@ class MatchingEngine:
             grab = None
             self.phase('Searching fingerprints')
             keys = {key:settings.get('api_key_'+key,'') for key in ('stashdb','tpdb','fansdb','javstash')}
-            matches,source = await fingerprints(media['phash'],keys,self.emit,journal, accept=accept)
+            search_title = (record.get('fields') or {}).get('title') or ''
+            matches,source = await fingerprints(media['phash'],keys,self.emit,journal, accept=accept, title=search_title)
             matches = [row for row in matches if accept(row, source)]
             self.validate(video,media)
-            decision = fingerprint(matches,media['phash'])
+            decision = fingerprint(matches,media['phash'], title=search_title)
             journal.write('decision',{'phash':media['phash'],'record':record},result={
                 'state':decision.state,'reason':decision.reason,'source':source,
                 'id':decision.candidate.get('id') if decision.candidate else None})

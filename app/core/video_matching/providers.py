@@ -13,7 +13,7 @@ class Lookup:
     retry_after: float = 0
 
 
-async def fingerprints(phash, keys, emit=None, journal=None, accept=None):
+async def fingerprints(phash, keys, emit=None, journal=None, accept=None, title=None):
     from app.integrations import stashbox as transport
     specs = (
         ('stashdb','StashDB',transport.STASHDB_ENDPOINT,transport.STASHDB_QUERY),
@@ -65,7 +65,7 @@ async def fingerprints(phash, keys, emit=None, journal=None, accept=None):
             continue
         if accept:
             result.rows = [row for row in result.rows if accept(row, result.source)]
-        decision = fingerprint(result.rows,phash)
+        decision = fingerprint(result.rows,phash, title=title)
         if decision.state == 'matched':
             return result.rows,result.source
         if decision.state == 'review' and review is None:
