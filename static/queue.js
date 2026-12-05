@@ -564,6 +564,33 @@
    * exactly once — the boot-time second `/api/status` fetch (formerly
    * at the end of the file) was duplicate work; pollQueueStatus now
    * does that write on the first response. */
+  async function _reconcileFiledQueue(mountGen) {
+    const movies = queueMode === 'movies';
+    const cached = movies ? _movieQueuePayload : _sceneQueuePayload;
+    const names = (cached?.files || []).map(file => file.filename).filter(Boolean);
+    if (!names.length) return;
+    const filed = new Set();
+    for (let offset = 0; offset < names.length; offset += 10000) {
+      const response = await fetch('/api/queue/filed', {method:'POST',
+        headers:{'Content-Type':'application/json'},
+        signal:AbortSignal.timeout(15000),
+        body:JSON.stringify({movies, filenames:names.slice(offset, offset + 10000)})});
+      if (!response.ok) return;
+      const result = await response.json();
+      (result.filenames || []).forEach(name => filed.add(name));
+    }
+    if (mountGen !== _queueLoadGen || !filed.size) return;
+    // Update the cached payload too, so paging or changing folders cannot restore tiles.
+    const current = movies ? _movieQueuePayload : _sceneQueuePayload;
+    if (!current?.files) return;
+    current.files = current.files.filter(file => !filed.has(file.filename));
+    if ((queueMode === 'movies') === movies) {
+      if (movies) _applyMovieQueuePayload(current, true);
+      else _applySceneQueuePayload(current, true);
+    }
+    loadQueueStats();
+  }
+
   let _appVersionWritten = false;
   async function pollQueueStatus() {
     // Skip while the tab is hidden.
@@ -588,6 +615,8 @@
         if (verEl) verEl.textContent = 'v' + d.version;
         _appVersionWritten = true;
       }
+      await _reconcileFiledQueue(mountGen);
+      if (mountGen !== _queueLoadGen) return;
       const btn = document.getElementById('btnRunAll');
       const wasRunning = _qIsRunning;
       const nowRunning = !!d.running;

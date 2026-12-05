@@ -18686,6 +18686,20 @@ async def get_version():
     return {"version": VERSION}
 
 
+@app.post("/api/queue/filed")
+def queue_filed(payload: dict):
+    names = payload.get('filenames')
+    if not isinstance(names, list) or len(names) > 10000 or any(not isinstance(n, str) for n in names):
+        return JSONResponse({'error': 'Provide up to 10000 filenames'}, status_code=400)
+    from app.core.queue_completion import filed_names
+    with db.get_conn() as conn:
+        filed = filed_names(conn, names, movies=payload.get('movies') is True)
+    if filed:
+        _queue_warm.invalidate()
+        _movies_queue_warm.invalidate()
+    return {'filenames': filed}
+
+
 @app.get("/api/status")
 async def get_status():
     from app.integrations.fingerprint_cooldown import active_waits
