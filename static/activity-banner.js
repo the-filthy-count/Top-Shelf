@@ -513,7 +513,7 @@
     }
   }
 
-  function _filingJobCards(jobs, serverNow) {
+  function _filingJobCards(jobs, serverNow, databaseStatus) {
     var now = Number(serverNow) > 0 ? Number(serverNow) * 1000 : Date.now();
     function retryDelay(time) {
       var seconds = Math.max(0, Math.ceil((time - now) / 1000));
@@ -528,7 +528,22 @@
       var paused = job.state === 'pending';
       var filing = /filing|moving|writing/i.test(job.phase || '');
       var retry = Number(job.available_at) * 1000;
-      var details = [job.filename, job.phase, job.error].filter(Boolean);
+      var reason = job.error || 'Waiting for database';
+      if (paused && /cooldown|cooling down|rate.limit|provider blocked/i.test(reason)) {
+        var providers = (databaseStatus || []).filter(function (provider) {
+          return reason.toLowerCase().includes(provider.id);
+        });
+        var cooling = providers.filter(function (provider) { return provider.state === 'cooldown' && provider.seconds > 0; });
+        if (cooling.length) {
+          retry = now + Math.max(...cooling.map(function (provider) { return provider.seconds; })) * 1000;
+          reason = cooling.map(function (provider) { return provider.name + ': database access cooldown'; }).join('; ');
+        } else if (providers.length && providers.every(function (provider) { return provider.state === 'ok'; })) {
+          reason = providers.map(function (provider) { return provider.name + ': available; job queued for retry'; }).join('; ');
+        } else if (!retry || retry <= now) {
+          reason = 'Previous attempt: ' + reason + '. Awaiting retry; this is not a current database status.';
+        }
+      }
+      var details = [job.filename, job.phase, reason].filter(Boolean);
       if (paused) details.push(retry > now
         ? 'Retry in ' + retryDelay(retry) : 'Waiting to retry');
       return {slot:'filing:' + job.file_id, section:'queue',
@@ -536,7 +551,7 @@
         taskState:paused ? 'paused' : 'running',
         indeterminate:!paused, pct:0,
         iconHtml:'<i class="fa-solid fa-list-check"></i>',
-        pauseReason:job.error || 'Waiting for database', retryAt:retry,
+        pauseReason:reason, retryAt:retry,
         tooltip:details.join(' · ')};
     });
     var paused = cards.filter(function (card) { return card.taskState === 'paused'; });
@@ -567,7 +582,7 @@
     var dl = (data && data.downloads) || {};
     _sidebarFlushExpired();
     var cards = [];
-    var filingJobs = _filingJobCards(data?.filing_jobs || [], data?.server_time);
+    var filingJobs = _filingJobCards(data?.filing_jobs || [], data?.server_time, data?.database_status);
     filingJobs.forEach(function (job) { cards.push(_sidebarNotifCardHtml(job)); });
     // These per-file jobs supersede the old aggregate views of the same work.
     if (filingJobs.length) {

@@ -43,3 +43,14 @@ assert.match(cards[0].tooltip,/Next retry in 3m 20s/);
 assert.doesNotMatch(cards[0].tooltip,/07:54|12:54/);
 cards=ctx._filingJobCards([{...pending, available_at:1796475247}],1796475248);
 assert.match(cards[0].tooltip,/1 ready for retry/);
+
+const cooldownJob = {...pending, error:'javstash: Provider blocked by Cloudflare; cooling down', available_at:100};
+cards=ctx._filingJobCards([cooldownJob],200,[{id:'javstash',name:'JAVStash',state:'ok',seconds:0}]);
+assert.match(cards[0].tooltip,/JAVStash: available; job queued for retry/);
+assert.doesNotMatch(cards[0].tooltip,/cooldown|cooling down/);
+cards=ctx._filingJobCards([cooldownJob],200,[{id:'javstash',name:'JAVStash',state:'cooldown',seconds:45}]);
+assert.match(cards[0].tooltip,/Next retry in 0m 45s/);
+assert.doesNotMatch(cards[0].tooltip,/ready for retry/);
+cards=ctx._filingJobCards([cooldownJob],200,[]);
+assert.match(cards[0].tooltip,/Previous attempt:/);
+console.log('Job wait reasons agree with current provider status');
