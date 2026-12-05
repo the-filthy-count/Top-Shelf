@@ -531,16 +531,28 @@
         taskState:paused ? 'paused' : 'running',
         indeterminate:!paused, pct:0,
         iconHtml:'<i class="fa-solid fa-list-check"></i>',
+        pauseReason:job.error || 'Waiting for database', retryAt:retry,
         tooltip:details.join(' · ')};
     });
     var paused = cards.filter(function (card) { return card.taskState === 'paused'; });
     var active = cards.filter(function (card) { return card.taskState !== 'paused'; });
-    if (paused.length) active.push({slot:'filing:paused', section:'queue',
-      label:'Paused', taskState:'paused', indeterminate:false, pct:0,
-      iconHtml:'<span class="ts-sidebar-notif__count">' + paused.length + '</span>',
-      tooltip:paused.length + ' file(s) waiting to file\n' + paused.map(function (card) {
-        return card.tooltip;
-      }).join('\n')});
+    if (paused.length) {
+      var reasons = [...new Set(paused.map(function (card) {
+        return card.pauseReason.replace(/Provider blocked by Cloudflare; cooling down/gi, 'database access cooldown')
+          .replace(/^Movie lookup incomplete:\s*/i, '');
+      }))];
+      var now = Date.now();
+      var due = paused.filter(function (card) { return !card.retryAt || card.retryAt <= now; }).length;
+      var future = paused.map(function (card) { return card.retryAt; }).filter(function (time) { return time > now; });
+      var summary = [paused.length + ' file(s) waiting to file', ...reasons.slice(0, 3)];
+      if (reasons.length > 3) summary.push('And ' + (reasons.length - 3) + ' other wait reasons');
+      if (due) summary.push(due + ' ready for retry');
+      if (future.length) summary.push('Next scheduled retry: ' + new Date(Math.min(...future)).toLocaleTimeString());
+      active.push({slot:'filing:paused', section:'queue',
+        label:'Paused', taskState:'paused', indeterminate:false, pct:0,
+        iconHtml:'<span class="ts-sidebar-notif__count">' + paused.length + '</span>',
+        tooltip:summary.join('\n')});
+    }
     return active;
   }
 

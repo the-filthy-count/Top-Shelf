@@ -15,7 +15,7 @@ assert.equal(cards[0].slot,slot);assert.equal(cards[0].label,'Filing');
 cards=ctx._filingJobCards([{...job,state:'pending',phase:'Provider locked',error:'Database unavailable',available_at:Date.now()/1000+300}]);
 assert.equal(cards[0].slot,'filing:paused');assert.equal(cards[0].label,'Paused');
 assert.equal(cards[0].taskState,'paused');assert.equal(cards[0].indeterminate,false);
-assert.match(cards[0].tooltip,/Database unavailable/);assert.match(cards[0].tooltip,/Retry at/);
+assert.match(cards[0].tooltip,/Database unavailable/);assert.match(cards[0].tooltip,/Next scheduled retry:/);
 assert.equal(ctx._filingJobCards([]).length,0);
 console.log('Sidebar job identity and state transitions passed');
 
@@ -25,9 +25,15 @@ assert.equal(cards.length,2);
 assert.equal(cards[0].slot,'filing:active');
 assert.equal(cards[1].slot,'filing:paused');
 assert.match(cards[1].iconHtml,/>2<\/span>/);
-assert.match(cards[1].tooltip,/second.mp4/);
+assert.doesNotMatch(cards[1].tooltip,/second.mp4/);
 assert.match(cards[1].tooltip,/2 file\(s\)/);
 cards=ctx._filingJobCards([{...job,file_id:'b'},pending]);
 assert.equal(cards.length,2);
 assert.match(cards[1].iconHtml,/>1<\/span>/);
 console.log('Paused grouping, deduplication and resume passed');
+
+cards=ctx._filingJobCards(Array.from({length:176},(_,i)=>({...pending,file_id:String(i)})));
+assert.equal(cards.length,1);
+assert.match(cards[0].tooltip,/176 file/);
+assert.ok(cards[0].tooltip.length < 250);
+assert.equal(cards[0].tooltip.split('Waiting for database').length-1,1);
