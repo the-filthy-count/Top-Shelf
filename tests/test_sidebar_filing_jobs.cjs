@@ -15,7 +15,7 @@ assert.equal(cards[0].slot,slot);assert.equal(cards[0].label,'Filing');
 cards=ctx._filingJobCards([{...job,state:'pending',phase:'Provider locked',error:'Database unavailable',available_at:Date.now()/1000+300}]);
 assert.equal(cards[0].slot,'filing:paused');assert.equal(cards[0].label,'Paused');
 assert.equal(cards[0].taskState,'paused');assert.equal(cards[0].indeterminate,false);
-assert.match(cards[0].tooltip,/Database unavailable/);assert.match(cards[0].tooltip,/Next scheduled retry:/);
+assert.match(cards[0].tooltip,/Database unavailable/);assert.match(cards[0].tooltip,/Next retry in/);
 assert.equal(ctx._filingJobCards([]).length,0);
 console.log('Sidebar job identity and state transitions passed');
 
@@ -37,3 +37,9 @@ assert.equal(cards.length,1);
 assert.match(cards[0].tooltip,/176 file/);
 assert.ok(cards[0].tooltip.length < 250);
 assert.equal(cards[0].tooltip.split('Waiting for database').length-1,1);
+
+cards=ctx._filingJobCards([{...pending, available_at:1796475247}],1796475047);
+assert.match(cards[0].tooltip,/Next retry in 3m 20s/);
+assert.doesNotMatch(cards[0].tooltip,/07:54|12:54/);
+cards=ctx._filingJobCards([{...pending, available_at:1796475247}],1796475248);
+assert.match(cards[0].tooltip,/1 ready for retry/);

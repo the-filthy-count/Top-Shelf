@@ -18954,6 +18954,7 @@ async def api_activity_banner():
         "remaining":       mq_snap["count"],
     }
     return {
+        "server_time": time.time(),
         "filing_jobs": await run_in_threadpool(_filing_jobs_snapshot),
         "deleting": list(_queue_deletions),
         "running": processing_state["running"],

@@ -513,7 +513,12 @@
     }
   }
 
-  function _filingJobCards(jobs) {
+  function _filingJobCards(jobs, serverNow) {
+    var now = Number(serverNow) > 0 ? Number(serverNow) * 1000 : Date.now();
+    function retryDelay(time) {
+      var seconds = Math.max(0, Math.ceil((time - now) / 1000));
+      return Math.floor(seconds / 60) + 'm ' + (seconds % 60) + 's';
+    }
     var seen = new Set();
     var cards = jobs.filter(function (job) {
       if (!job.file_id || seen.has(job.file_id)) return false;
@@ -524,8 +529,8 @@
       var filing = /filing|moving|writing/i.test(job.phase || '');
       var retry = Number(job.available_at) * 1000;
       var details = [job.filename, job.phase, job.error].filter(Boolean);
-      if (paused) details.push(retry > Date.now()
-        ? 'Retry at ' + new Date(retry).toLocaleTimeString() : 'Waiting to retry');
+      if (paused) details.push(retry > now
+        ? 'Retry in ' + retryDelay(retry) : 'Waiting to retry');
       return {slot:'filing:' + job.file_id, section:'queue',
         label:paused ? 'Paused' : filing ? 'Filing' : 'Matching',
         taskState:paused ? 'paused' : 'running',
@@ -541,13 +546,12 @@
         return card.pauseReason.replace(/Provider blocked by Cloudflare; cooling down/gi, 'database access cooldown')
           .replace(/^Movie lookup incomplete:\s*/i, '');
       }))];
-      var now = Date.now();
       var due = paused.filter(function (card) { return !card.retryAt || card.retryAt <= now; }).length;
       var future = paused.map(function (card) { return card.retryAt; }).filter(function (time) { return time > now; });
       var summary = [paused.length + ' file(s) waiting to file', ...reasons.slice(0, 3)];
       if (reasons.length > 3) summary.push('And ' + (reasons.length - 3) + ' other wait reasons');
       if (due) summary.push(due + ' ready for retry');
-      if (future.length) summary.push('Next scheduled retry: ' + new Date(Math.min(...future)).toLocaleTimeString());
+      if (future.length) summary.push('Next retry in ' + retryDelay(Math.min(...future)));
       active.push({slot:'filing:paused', section:'queue',
         label:'Paused', taskState:'paused', indeterminate:false, pct:0,
         iconHtml:'<span class="ts-sidebar-notif__count">' + paused.length + '</span>',
@@ -563,7 +567,7 @@
     var dl = (data && data.downloads) || {};
     _sidebarFlushExpired();
     var cards = [];
-    var filingJobs = _filingJobCards(data?.filing_jobs || []);
+    var filingJobs = _filingJobCards(data?.filing_jobs || [], data?.server_time);
     filingJobs.forEach(function (job) { cards.push(_sidebarNotifCardHtml(job)); });
     // These per-file jobs supersede the old aggregate views of the same work.
     if (filingJobs.length) {
