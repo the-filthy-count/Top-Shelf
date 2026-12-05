@@ -4985,10 +4985,16 @@
     const match = _qsPhashComparison(row);
     return `<span class="qs-phash qs-phash--${match.state}" role="img" aria-label="${esc(match.label)}" title="${esc(match.label + ' — ' + match.detail)}"><i class="fa-solid fa-fingerprint" aria-hidden="true"></i></span>`;
   }
+  function _qsResultArtwork(image) {
+    const style = 'width:140px;height:80px;border-radius:6px;display:block;flex-shrink:0';
+    const src = String(image || '').trim();
+    // Search artwork must come from the candidate, never the file being matched.
+    if (!src) return `<span role="img" aria-label="No source artwork" title="No source artwork" style="${style};background:rgba(255,255,255,0.04)"></span>`;
+    return `<img src="${esc(src)}" alt="Source artwork" onclick="event.stopPropagation();openQueueImageOverlay(this.src)" style="${style};object-fit:cover;cursor:zoom-in" onerror="this.onerror=null;this.style.visibility='hidden'" loading="lazy">`;
+  }
   function _qsRenderStoredMatchRow(idx) {
     const m = _qStoredMatchScene || {};
-    const thumbSrc = m.image || (_qSelectedFile ? '/api/queue/preview?filename=' + encodeURIComponent(_qSelectedFile) : '/static/img/missing.webp');
-    const thumb = `<img src="${thumbSrc}" onclick="event.stopPropagation();openQueueImageOverlay(this.src)" style="width:140px;height:80px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block;flex-shrink:0" onerror="this.onerror=null;this.src='/static/img/missing.webp'" loading="lazy">`;
+    const thumb = _qsResultArtwork(m.image);
     const srcLabel = esc(m.source || '');
     const sourceLogo = queueSourceLogo(m.source);
     const logoImg = sourceLogo
@@ -5138,12 +5144,7 @@
         if (row._stored) {
           return _qsRenderStoredMatchRow(idx);
         }
-        // Fall back to /static/img/missing.webp so every row has a consistent
-        // 140×80 slot — avoids the jarring empty frame when a DB row
-        // genuinely has no image (common on IAFD results). Shrunk from
-        // 160×90 to give the 2-col layout more text room.
-        const thumbSrc = row.image || (_qSelectedFile ? '/api/queue/preview?filename=' + encodeURIComponent(_qSelectedFile) : '/static/img/missing.webp');
-        const thumb = `<img src="${thumbSrc}" onclick="event.stopPropagation();openQueueImageOverlay(this.src)" style="width:140px;height:80px;object-fit:cover;border-radius:6px;cursor:zoom-in;display:block;flex-shrink:0" onerror="this.onerror=null;this.src='/static/img/missing.webp'" loading="lazy">`;
+        const thumb = _qsResultArtwork(row.image);
         // Backend emits `source: "TPDB"` (see main.py:7397) — the prior
         // `'ThePornDB'` check never matched, so TPDB rows fell through
         // to the plain-text-label branch instead of showing the logo.
