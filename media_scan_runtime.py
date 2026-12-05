@@ -1,4 +1,5 @@
 """Coalesce scan triggers and check remote work before asking for another scan."""
+from app.integrations import database_http
 from threading import Lock
 from time import monotonic
 import requests
@@ -15,7 +16,7 @@ def busy(server, settings):
     url = str(settings.get(server + '_url') or '').rstrip('/')
     key = settings.get('plex_token' if server == 'plex' else server + '_api_key', '')
     if server == 'stash':
-        response = requests.post(url + '/graphql', json={'query': '{ jobQueue { status } }'},
+        response = database_http.post(url + '/graphql', json={'query': '{ jobQueue { status } }'},
                                  headers={'ApiKey': key}, timeout=10)
         try:
             response.raise_for_status()

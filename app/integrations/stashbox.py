@@ -1,3 +1,4 @@
+from app.integrations import database_http
 import httpx
 import database as db
 
@@ -64,7 +65,7 @@ async def query_stashbox(client: httpx.AsyncClient, phash_hex, endpoint, api_key
     else:
         variables = {"fingerprints": [[{"hash": phash_hex, "algorithm": "PHASH"}]]}
 
-    resp = await fingerprint_cooldown.send_async(endpoint, lambda: client.post(
+    resp = await fingerprint_cooldown.send_async(endpoint, lambda: database_http.post_async(client,
         endpoint,
         json={"query": query, "variables": variables},
         headers={"Content-Type": "application/json", "ApiKey": api_key}

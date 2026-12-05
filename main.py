@@ -5,6 +5,7 @@ Run with:
     uvicorn main:app --host 0.0.0.0 --port 8891 --reload
 """
 
+from app.integrations import database_http
 from app.core.performer_creation import NameInUse, reserve_folder, identify_show, preserve_name
 from contextvars import ContextVar
 from app.integrations.tpdb_paging import get_list as _tpdb_get_list
@@ -2559,7 +2560,7 @@ query SearchStudio($term: String!, $limit: Int) {
 
 def _stashbox_post(endpoint: str, api_key: str, query: str, variables: dict, *, retry_rate_limit=False) -> dict:
     def send_request():
-        return requests.post(
+        return database_http.post(
             endpoint,
             json={"query": query, "variables": variables},
             headers={"Content-Type": "application/json", "ApiKey": api_key},
@@ -2681,7 +2682,7 @@ def search_scenes_with_all_performers(performers: list[str], *, saved_ids=None) 
                ("FansDB", FANSDB_ENDPOINT, keys["fansdb"]),
                ("JAVStash", JAVSTASH_ENDPOINT, keys["javstash"])]
     return search_joint_cast(performers, sources, _stashbox_post, SEARCH_PERFORMER_QUERY,
-                             QUERY_SCENES_QUERY, requests.get if keys["tpdb"] else None, emit,
+                             QUERY_SCENES_QUERY, database_http.get if keys["tpdb"] else None, emit,
                              saved_ids=saved_ids if saved_ids is not None else db.suggestion_performer_ids(performers))
 
 
@@ -3328,7 +3329,7 @@ def query_stashbox(phash_hex, endpoint, api_key, query, fingerprint_var):
         variables = {"fingerprints": [{"hash": phash_hex, "algorithm": "PHASH"}]}
     else:
         variables = {"fingerprints": [[{"hash": phash_hex, "algorithm": "PHASH"}]]}
-    resp = fingerprint_cooldown.send(endpoint, lambda: requests.post(endpoint,
+    resp = fingerprint_cooldown.send(endpoint, lambda: database_http.post(endpoint,
                          json={"query": query, "variables": variables},
                          headers={"Content-Type": "application/json", "ApiKey": api_key},
                          timeout=30))
@@ -3481,7 +3482,7 @@ def _fetch_grab_scene_for_filing(grab: dict) -> dict | None:
     if source == "TPDB":
         if not db.get_settings().get("api_key_tpdb"):
             return None
-        response = requests.get(
+        response = database_http.get(
             f"https://api.theporndb.net/scenes/{quote(sid, safe='')}",
             headers=_tpdb_headers(), timeout=15,
         )
@@ -5438,7 +5439,7 @@ def trigger_media_scans(destination: str = None):
                 full = _stash_scan_full
                 generation = _stash_scan_generation
             # Only use local paths when Stash confirms the same namespace.
-            conf = requests.post(f"{stash_url}/graphql",
+            conf = database_http.post(f"{stash_url}/graphql",
                 json={"query": "{ configuration { general { stashes { path } } } }"},
                 headers={"ApiKey": stash_key}, timeout=10)
             conf.raise_for_status()
@@ -5450,7 +5451,7 @@ def trigger_media_scans(destination: str = None):
             scan_input = {"scanGeneratePhashes": False}
             if scoped:
                 scan_input["paths"] = paths
-            resp = requests.post(f"{stash_url}/graphql",
+            resp = database_http.post(f"{stash_url}/graphql",
                 json={"query": "mutation($input: ScanMetadataInput!) { metadataScan(input: $input) }",
                       "variables": {"input": scan_input}},
                 headers={"ApiKey": stash_key, "Content-Type": "application/json"}, timeout=15)
@@ -5470,7 +5471,7 @@ def trigger_media_scans(destination: str = None):
     if jellyfin_url and jellyfin_key and s.get("jellyfin_enabled", "true") == "true":
         def _jellyfin_scan():
             emit("  Scan: triggering Jellyfin library scan...")
-            resp = requests.post(
+            resp = database_http.post(
                 f"{jellyfin_url}/Library/Refresh",
                 headers={"X-Emby-Token": jellyfin_key},
                 timeout=15,
@@ -5485,7 +5486,7 @@ def trigger_media_scans(destination: str = None):
     if plex_url and plex_token and s.get("plex_enabled", "true") == "true":
         def _plex_scan():
             emit("  Scan: triggering Plex library scan...")
-            resp = requests.get(
+            resp = database_http.get(
                 f"{plex_url}/library/sections/all/refresh",
                 params={"X-Plex-Token": plex_token},
                 timeout=15,
@@ -5500,7 +5501,7 @@ def trigger_media_scans(destination: str = None):
     if emby_url and emby_key and s.get("emby_enabled", "true") == "true":
         def _emby_scan():
             emit("  Scan: triggering Emby library scan...")
-            resp = requests.post(
+            resp = database_http.post(
                 f"{emby_url}/Library/Refresh",
                 headers={"X-Emby-Token": emby_key},
                 timeout=15,
@@ -5541,7 +5542,7 @@ def push_to_stash(scene: dict, destination: str, source: str, phash: str = None)
                 files { ... on VideoFile { id path } }
             } }
             """ % Path(destination).name.replace('"', '')
-            fr = requests.post(f"{stash_url}/graphql",
+            fr = database_http.post(f"{stash_url}/graphql",
                 json={"query": find_query},
                 headers=headers, timeout=10)
             fr.raise_for_status()
@@ -5575,7 +5576,7 @@ def push_to_stash(scene: dict, destination: str, source: str, phash: str = None)
             input_data["stash_ids"] = [{"stash_id": stash_scene_id, "endpoint": "https://stashdb.org"}]
         variables = {"input": input_data}
 
-        resp = requests.post(
+        resp = database_http.post(
             f"{stash_url}/graphql",
             json={"query": mutation, "variables": variables},
             headers=headers,
@@ -5670,7 +5671,7 @@ def stash_resolve_local_entity_url(kind: str, source: str, external_id: str) -> 
             key_rows = "findStudios"
             key_list = "studios"
         try:
-            r = requests.post(
+            r = database_http.post(
                 f"{base}/graphql",
                 json={"query": query, "variables": {"f": filt}},
                 headers=headers,
@@ -6556,7 +6557,7 @@ def _fetch_performer_aliases(name: str, quiet: bool = False) -> list[str]:
     def _tpdb_aliases():
         aliases = []
         try:
-            resp = requests.get(TPDB_PERFORMER_SEARCH, params={"q": name},
+            resp = database_http.get(TPDB_PERFORMER_SEARCH, params={"q": name},
                                 headers=_tpdb_headers(), timeout=10)
             if resp.status_code == 200:
                 perf_data = resp.json().get("data") or []
@@ -6594,7 +6595,7 @@ def _fetch_performer_aliases(name: str, quiet: bool = False) -> list[str]:
               }
             }
             """
-            resp = requests.post(
+            resp = database_http.post(
                 "https://stashdb.org/graphql",
                 json={"query": gql, "variables": {"name": name}},
                 headers={"ApiKey": settings['api_key_stashdb'],
@@ -6687,7 +6688,7 @@ def _fetch_studio_aliases(name: str, quiet: bool = False) -> list[str]:
     def _tpdb_studio_aliases():
         aliases: list[str] = []
         try:
-            resp = requests.get(TPDB_STUDIO_SEARCH, params={"q": name},
+            resp = database_http.get(TPDB_STUDIO_SEARCH, params={"q": name},
                                 headers=_tpdb_headers(), timeout=10)
             if resp.status_code != 200:
                 return aliases
@@ -6722,7 +6723,7 @@ def _fetch_studio_aliases(name: str, quiet: bool = False) -> list[str]:
               }
             }
             """
-            resp = requests.post(
+            resp = database_http.post(
                 "https://stashdb.org/graphql",
                 json={"query": gql, "variables": {"name": name}},
                 headers={"ApiKey": settings["api_key_stashdb"],
@@ -7382,7 +7383,7 @@ def download_image(
     jav_split_spread: bool = False,
 ) -> bool:
     try:
-        resp = requests.get(url, timeout=30)
+        resp = database_http.get(url, timeout=30)
         if resp.status_code != 200:
             return False
         return save_image_bytes_optimized(
@@ -9006,7 +9007,7 @@ def search_tmdb(query: str, year: str = None) -> list[dict]:
     if year:
         params["year"] = year
     from app.integrations.fingerprint_cooldown import send
-    resp = send(TMDB_BASE, lambda: requests.get(f"{TMDB_BASE}/search/movie", params=params,
+    resp = send(TMDB_BASE, lambda: database_http.get(f"{TMDB_BASE}/search/movie", params=params,
                         headers=get_tmdb_headers(), timeout=15))
     resp.raise_for_status()
     results = resp.json().get("results", [])
@@ -9029,7 +9030,7 @@ def search_tmdb(query: str, year: str = None) -> list[dict]:
 
 def get_tmdb_movie(tmdb_id: str) -> dict:
     from app.integrations.fingerprint_cooldown import send
-    resp = send(TMDB_BASE, lambda: requests.get(f"{TMDB_BASE}/movie/{tmdb_id}",
+    resp = send(TMDB_BASE, lambda: database_http.get(f"{TMDB_BASE}/movie/{tmdb_id}",
                         params={"append_to_response": "credits"},
                         headers=get_tmdb_headers(), timeout=15))
     resp.raise_for_status()
@@ -9460,7 +9461,7 @@ def search_tpdb_movie_first_hit(query: str, year: str | None) -> dict | None:
         params["year"] = year
     from app.integrations.fingerprint_cooldown import send
     try:
-        resp = send("https://api.theporndb.net/movies", lambda: requests.get(
+        resp = send("https://api.theporndb.net/movies", lambda: database_http.get(
             "https://api.theporndb.net/movies",
             params=params,
             headers={
@@ -9846,7 +9847,7 @@ def _tpdb_scene_breakdowns(scene_id: str) -> list[dict]:
     headers = _tpdb_headers()
     movie_id = ""
     try:
-        resp = requests.get(
+        resp = database_http.get(
             f"https://api.theporndb.net/scenes/{scene_id}",
             headers=headers, timeout=15,
         )
@@ -9940,7 +9941,7 @@ def _fetch_tpdb_movie_detail(movie_id: str, *, strict=False) -> dict:
         pass
     try:
         from app.integrations.fingerprint_cooldown import send
-        resp = send("https://api.theporndb.net/movies", lambda: requests.get(f"https://api.theporndb.net/movies/{movie_id}", headers=_tpdb_headers(), timeout=15))
+        resp = send("https://api.theporndb.net/movies", lambda: database_http.get(f"https://api.theporndb.net/movies/{movie_id}", headers=_tpdb_headers(), timeout=15))
         resp.raise_for_status()
         data = resp.json().get("data") or {}
         if strict and (not isinstance(data, dict) or not data):
@@ -10663,7 +10664,7 @@ def _tpdb_detail_gender_bucket(tpdb_id: str) -> str | None:
     if not tpdb_id or not str(tpdb_id).strip():
         return None
     try:
-        resp = requests.get(
+        resp = database_http.get(
             TPDB_PERFORMER_DETAIL.format(id=str(tpdb_id).strip()),
             headers=_tpdb_headers(),
             timeout=12,
@@ -10693,7 +10694,7 @@ def _stashdb_find_performer_gender_bucket(sid: str) -> str | None:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             "https://stashdb.org/graphql",
             json={"query": gql, "variables": {"id": str(sid).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -10773,7 +10774,7 @@ def _fansdb_gql(query: str, variables: dict) -> dict:
     key = (db.get_settings().get("api_key_fansdb") or "").strip()
     if not key:
         return {}
-    resp = requests.post(
+    resp = database_http.post(
         FANSDB_ENDPOINT,
         json={"query": query, "variables": variables},
         headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -10969,7 +10970,7 @@ def search_performers(
     if source in (None, "TPDB"):
         # TPDB
         try:
-            resp = requests.get(TPDB_PERFORMER_SEARCH, params={"q": name},
+            resp = database_http.get(TPDB_PERFORMER_SEARCH, params={"q": name},
                                 headers=_tpdb_headers(), timeout=15)
             if resp.status_code == 200:
                 for p in (resp.json().get("data") or [])[:tpdb_take]:
@@ -10986,7 +10987,7 @@ def search_performers(
               }}
             }}
             """
-            resp = requests.post(
+            resp = database_http.post(
                 "https://stashdb.org/graphql",
                 json={"query": gql, "variables": {"t": name}},
                 headers={"ApiKey": settings["api_key_stashdb"],
@@ -11068,7 +11069,7 @@ def search_performers(
               }}
             }}
             """
-            resp = requests.post(
+            resp = database_http.post(
                 JAVSTASH_ENDPOINT,
                 json={"query": gql_js, "variables": {"t": name}},
                 headers={"ApiKey": settings["api_key_javstash"],
@@ -11155,7 +11156,7 @@ def search_studios(name: str, *, source: str | None = None) -> list[dict]:
     settings = db.get_settings()
     if source in (None, "TPDB"):
         try:
-            resp = requests.get(TPDB_STUDIO_SEARCH, params={"q": name},
+            resp = database_http.get(TPDB_STUDIO_SEARCH, params={"q": name},
                                 headers=_tpdb_headers(), timeout=15)
             if resp.status_code == 200:
                 for s in (resp.json().get("data") or [])[:10]:
@@ -11410,7 +11411,7 @@ def _normalize_sort_birth_date(raw: str | None) -> str | None:
 
 def _tpdb_performer_sort_birth_date(tpdb_id: str) -> str | None:
     try:
-        resp = requests.get(
+        resp = database_http.get(
             TPDB_PERFORMER_DETAIL.format(id=tpdb_id),
             headers=_tpdb_headers(),
             timeout=12,
@@ -11449,7 +11450,7 @@ def _stashdb_performer_sort_birth_date(sid: str) -> str | None:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             "https://stashdb.org/graphql",
             json={"query": gql, "variables": {"id": sid}},
             headers={"ApiKey": settings["api_key_stashdb"],
@@ -11485,7 +11486,7 @@ def _favourite_performer_sort_birth_date(
 
 def _tpdb_studio_sort_birth_date(site_id: str) -> str | None:
     try:
-        resp = requests.get(
+        resp = database_http.get(
             TPDB_STUDIO_DETAIL.format(id=site_id),
             headers=_tpdb_headers(),
             timeout=12,
@@ -12496,7 +12497,7 @@ def fetch_performer_detail(source: str, pid: str) -> dict | None:
             emit("fetch_performer_detail: TPDB called with empty id")
             return None
         try:
-            resp = requests.get(TPDB_PERFORMER_DETAIL.format(id=quote(pid_s, safe="")),
+            resp = database_http.get(TPDB_PERFORMER_DETAIL.format(id=quote(pid_s, safe="")),
                                 headers=_tpdb_headers(), timeout=15)
             if resp.status_code == 200:
                 data = resp.json().get("data")
@@ -12548,7 +12549,7 @@ def fetch_performer_detail(source: str, pid: str) -> dict | None:
               }
             }
             """
-            resp = requests.post(
+            resp = database_http.post(
                 "https://stashdb.org/graphql",
                 json={"query": gql, "variables": {"id": str(pid).strip()}},
                 headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -12655,7 +12656,7 @@ def fetch_performer_detail(source: str, pid: str) -> dict | None:
               }
             }
             """
-            resp = requests.post(
+            resp = database_http.post(
                 JAVSTASH_ENDPOINT,
                 json={"query": gql, "variables": {"id": str(pid).strip()}},
                 headers={"ApiKey": jav_key, "Content-Type": "application/json"},
@@ -12762,7 +12763,7 @@ def fetch_studio_detail(source: str, sid: str) -> dict | None:
     source = _normalize_metadata_db_source(source)
     if source == "TPDB":
         try:
-            resp = requests.get(TPDB_STUDIO_DETAIL.format(id=sid),
+            resp = database_http.get(TPDB_STUDIO_DETAIL.format(id=sid),
                                 headers=_tpdb_headers(), timeout=15)
             if resp.status_code == 200:
                 return resp.json().get("data")
@@ -12805,7 +12806,7 @@ def fetch_studio_detail(source: str, sid: str) -> dict | None:
     }
     """
     try:
-        resp = requests.post(
+        resp = database_http.post(
             endpoint,
             json={"query": gql, "variables": {"id": str(sid).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -12977,7 +12978,7 @@ def _stashdb_performer_all_image_urls(ms_id: str) -> list[str]:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             "https://stashdb.org/graphql",
             json={"query": gql, "variables": {"id": str(ms_id).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -13010,7 +13011,7 @@ def _javstash_performer_all_image_urls(ms_id: str) -> list[str]:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             JAVSTASH_ENDPOINT,
             json={"query": gql, "variables": {"id": str(ms_id).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -13043,7 +13044,7 @@ def _javstash_studio_all_image_urls(ms_id: str) -> list[str]:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             JAVSTASH_ENDPOINT,
             json={"query": gql, "variables": {"id": str(ms_id).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -13076,7 +13077,7 @@ def _stashdb_studio_all_image_urls(ms_id: str) -> list[str]:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             "https://stashdb.org/graphql",
             json={"query": gql, "variables": {"id": str(ms_id).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -13252,7 +13253,7 @@ def _favourite_stashdb_performer_image(ms_id: str | None) -> str | None:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             "https://stashdb.org/graphql",
             json={"query": gql, "variables": {"id": str(ms_id).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -13307,7 +13308,7 @@ def _favourite_stashdb_studio_image(ms_id: str | None) -> str | None:
           }
         }
         """
-        resp = requests.post(
+        resp = database_http.post(
             "https://stashdb.org/graphql",
             json={"query": gql, "variables": {"id": str(ms_id).strip()}},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -13834,7 +13835,7 @@ def _fetch_and_cache_indexers() -> list[dict]:
     if not base:
         return []
     try:
-        resp = requests.get(f"{base}/api/v1/indexer",
+        resp = database_http.get(f"{base}/api/v1/indexer",
                             headers=_prowlarr_headers(), timeout=10)
         resp.raise_for_status()
         indexers = [{"id": i["id"], "name": i["name"],
@@ -14207,7 +14208,7 @@ def _fetch_one_rss_feed(url: str) -> list[dict]:
         return []
     label = urlparse(url).netloc or url
     try:
-        r = requests.get(
+        r = database_http.get(
             url,
             timeout=25,
             headers={"User-Agent": "Top-Shelf/1.0 (+https://github.com)"},
@@ -14626,7 +14627,7 @@ def _news_fetch_one(url: str) -> tuple[list[dict], str | None]:
         return [], None
     label = urlparse(url).netloc or url
     try:
-        r = requests.get(
+        r = database_http.get(
             url,
             timeout=25,
             headers={"User-Agent": "Top-Shelf/1.0 (+https://github.com)"},
@@ -15037,7 +15038,7 @@ def prowlarr_grab(guid: str, indexer_id: int, is_torrent: bool) -> dict:
         download_client_id = None
         if client_name:
             try:
-                cr = requests.get(f"{base}/api/v1/downloadclient",
+                cr = database_http.get(f"{base}/api/v1/downloadclient",
                                    headers=_prowlarr_headers(), timeout=10)
                 cr.raise_for_status()
                 for c in cr.json():
@@ -15052,7 +15053,7 @@ def prowlarr_grab(guid: str, indexer_id: int, is_torrent: bool) -> dict:
         if download_client_id:
             payload["downloadClientId"] = download_client_id
 
-        resp = requests.post(
+        resp = database_http.post(
             f"{base}/api/v1/search",
             json=payload,
             headers=_prowlarr_headers(),
@@ -15076,7 +15077,7 @@ def prowlarr_get_clients() -> list[dict]:
     if not base:
         return []
     try:
-        resp = requests.get(f"{base}/api/v1/downloadclient",
+        resp = database_http.get(f"{base}/api/v1/downloadclient",
                             headers=_prowlarr_headers(), timeout=10)
         resp.raise_for_status()
         return [{"id": c["id"], "name": c["name"],
@@ -15195,7 +15196,7 @@ def _test_dl_nzb_connection(ncfg: dict) -> dict:
             if not key:
                 return {"ok": False, "error": "SABnzbd API key is required"}
             p = port or "8080"
-            r = requests.get(
+            r = database_http.get(
                 f"http://{host}:{p}/sabnzbd/api",
                 params={"mode": "version", "apikey": key, "output": "json"},
                 timeout=12,
@@ -15260,7 +15261,7 @@ def _test_dl_torrent_connection(tcfg: dict) -> dict:
         if client == "deluge":
             port = tcfg.get("port") or "8112"
             base = f"http://{host}:{port}"
-            lr = requests.post(
+            lr = database_http.post(
                 f"{base}/json",
                 json={"method": "auth.login", "params": [tcfg.get("pass") or ""], "id": 1},
                 timeout=12,
@@ -15268,7 +15269,7 @@ def _test_dl_torrent_connection(tcfg: dict) -> dict:
             lr.raise_for_status()
             if not lr.json().get("result"):
                 return {"ok": False, "error": "Deluge login failed — check password"}
-            ver_r = requests.post(
+            ver_r = database_http.post(
                 f"{base}/json",
                 json={"method": "core.get_api_version", "params": [], "id": 2},
                 timeout=12,
@@ -15475,7 +15476,7 @@ def _nzbget_rpc(host: str, port: str, method: str, params: list,
     p = port or "6789"
     url = f"http://{host}:{p}/jsonrpc"
     auth = (user, password) if user else None
-    r = requests.post(
+    r = database_http.post(
         url, json={"method": method, "params": params, "id": 1},
         auth=auth, timeout=25,
     )
@@ -15579,7 +15580,7 @@ def _dl_collect_sabnzbd(ncfg: dict, filt: str | None, items: list, errors: list,
     base = f"http://{host}:{port}/sabnzbd/api"
 
     def _get(mode: str) -> dict:
-        r = requests.get(
+        r = database_http.get(
             base,
             params={"mode": mode, "apikey": key, "output": "json", "limit": 200},
             timeout=25,
@@ -16673,7 +16674,7 @@ def _download_remove_by_id(dl_id: str, *, delete_files: bool = True) -> dict:
             # move it into the archive (which would leave it visible in the list).
             params["archive"] = "0"
         try:
-            r = requests.get(f"http://{host}:{port}/sabnzbd/api", params=params, timeout=20)
+            r = database_http.get(f"http://{host}:{port}/sabnzbd/api", params=params, timeout=20)
         except Exception as e:
             return {"error": f"SABnzbd request failed: {e}"}
         if r.status_code != 200:
@@ -16973,7 +16974,7 @@ def _download_retry_by_id(dl_id: str) -> dict:
         job = dl_id[6:]
         if not re.fullmatch(r"[A-Za-z0-9_-]+", job):
             return {"error": "Invalid job id"}
-        response = requests.get(f"http://{cfg['host']}:{cfg['port'] or '8080'}/sabnzbd/api", params={"mode": "retry", "value": job, "apikey": cfg["apikey"], "output": "json"}, timeout=20)
+        response = database_http.get(f"http://{cfg['host']}:{cfg['port'] or '8080'}/sabnzbd/api", params={"mode": "retry", "value": job, "apikey": cfg["apikey"], "output": "json"}, timeout=20)
         response.raise_for_status()
         result = response.json()
         return {"ok": True} if result.get("status") is True else {"error": result.get("error") or "SABnzbd refused the retry"}
@@ -17079,7 +17080,7 @@ def _dl_collect_bandwidth(s: dict, ncfg: dict | None, tcfg: dict | None) -> int:
                     total += max(0, int(st.get("DownloadRate", 0) or 0))
             elif client == "sabnzbd" and ncfg.get("apikey"):
                 base = f"http://{ncfg['host']}:{ncfg['port'] or '8080'}/sabnzbd/api"
-                r = requests.get(
+                r = database_http.get(
                     base,
                     params={"mode": "queue", "apikey": ncfg["apikey"], "output": "json", "limit": 0},
                     timeout=10,
@@ -17254,7 +17255,7 @@ def _tpdb_scenes_lookup_segments(kind: str, stored_id: str) -> list[str]:
             if kind == "performer"
             else TPDB_STUDIO_DETAIL.format(id=_tpdb_path_segment(stored_id))
         )
-        r = requests.get(detail_url, headers=_tpdb_headers(), timeout=12)
+        r = database_http.get(detail_url, headers=_tpdb_headers(), timeout=12)
         if r.status_code == 200:
             d = r.json().get("data")
             if isinstance(d, dict):
@@ -17395,7 +17396,7 @@ def _stashbox_scenes_for_library_match(
         }
     }
     try:
-        resp = requests.post(
+        resp = database_http.post(
             endpoint,
             json={"query": _STASHBOX_SCENES_BY_ENTITY_GQL, "variables": variables},
             headers={"ApiKey": key, "Content-Type": "application/json"},
@@ -22592,7 +22593,7 @@ def _ensure_performer_posters(row_id: int) -> list[Path]:
         tpdb_id = (row.get("match_tpdb_id") or "").strip()
         if tpdb_id:
             try:
-                resp = requests.get(
+                resp = database_http.get(
                     TPDB_PERFORMER_DETAIL.format(id=tpdb_id),
                     headers=_tpdb_headers(), timeout=12,
                 )
@@ -22605,7 +22606,7 @@ def _ensure_performer_posters(row_id: int) -> list[Path]:
                             first = imgs[0]
                             url = first if isinstance(first, str) else (first.get("url") or "")
                     if url:
-                        r2 = requests.get(url, timeout=15)
+                        r2 = database_http.get(url, timeout=15)
                         if r2.status_code == 200 and len(r2.content) > 500:
                             secondary_bytes = r2.content
                             secondary_src = "TPDB"
@@ -22630,7 +22631,7 @@ def _ensure_performer_posters(row_id: int) -> list[Path]:
                             first = images[0]
                             url = first.get("url") if isinstance(first, dict) else str(first)
                             if url:
-                                r2 = requests.get(url, timeout=15)
+                                r2 = database_http.get(url, timeout=15)
                                 if r2.status_code == 200 and len(r2.content) > 500:
                                     secondary_bytes = r2.content
                                     secondary_src = "StashDB"
@@ -22657,7 +22658,7 @@ def _ensure_performer_posters(row_id: int) -> list[Path]:
                             first = images[0]
                             url = first.get("url") if isinstance(first, dict) else str(first)
                             if url:
-                                r2 = requests.get(url, timeout=15)
+                                r2 = database_http.get(url, timeout=15)
                                 if r2.status_code == 200 and len(r2.content) > 500:
                                     secondary_bytes = r2.content
                                     secondary_src = "JAVStash"
@@ -22766,7 +22767,7 @@ def _ensure_movie_images(row_id: int) -> Path | None:
     img = (row.get("image_url") or "").strip()
     if img and (img.startswith("http://") or img.startswith("https://")):
         try:
-            resp = requests.get(img, timeout=25)
+            resp = database_http.get(img, timeout=25)
             if resp.status_code == 200 and (not _favourite_images_locked(row_id) and save_image_bytes_optimized(
                 resp.content,
                 thumb,
@@ -22840,7 +22841,7 @@ def _ensure_studio_images(row_id: int) -> Path | None:
     img = (row.get("image_url") or "").strip()
     if img and (img.startswith("http://") or img.startswith("https://")):
         try:
-            resp = requests.get(img, timeout=25)
+            resp = database_http.get(img, timeout=25)
             if resp.status_code == 200 and (not _favourite_images_locked(row_id) and save_image_bytes_optimized(resp.content, thumb, max_edge=FAVOURITES_FAV_IMAGE_MAX_EDGE)):
                 _sync_entity_library_images_safe(row_id)
                 return thumb
@@ -23312,7 +23313,7 @@ def _ensure_favourites_performer_thumb_path(row_id: int) -> Path | None:
         if _favourite_images_locked(row_id):
             return None
         try:
-            resp = requests.get(img, timeout=25)
+            resp = database_http.get(img, timeout=25)
             if resp.status_code == 200 and (not _favourite_images_locked(row_id) and save_image_bytes_optimized(resp.content, cache, max_edge=FAVOURITES_FAV_IMAGE_MAX_EDGE)):
                 return cache
         except Exception:
@@ -25560,7 +25561,7 @@ def _coomer_fetch_headshot(coomer_url: str) -> tuple[bytes, str] | tuple[None, N
             "Referer": "https://coomer.st/",
         }
         icon_url = f"https://img.coomer.st/icons/{service}/{username}"
-        resp = requests.get(icon_url, timeout=(6, 20), headers=hdrs)
+        resp = database_http.get(icon_url, timeout=(6, 20), headers=hdrs)
         if resp.status_code == 200 and _iafd_bytes_look_like_image(resp.content):
             return resp.content, canonical
         if resp.status_code not in (200, 404):
@@ -25628,7 +25629,7 @@ def _fetch_performer_ext_links_from_db_ids(
     # TPDB — links live at data.extras.links or data.links or data.urls
     if mt_id and str(mt_id).strip():
         try:
-            resp = requests.get(
+            resp = database_http.get(
                 TPDB_PERFORMER_DETAIL.format(id=str(mt_id).strip()),
                 headers=_tpdb_headers(),
                 timeout=12,
@@ -26088,7 +26089,7 @@ def _tmdb_person_search(name: str) -> list[dict]:
     if not api_key:
         return []
     try:
-        resp = requests.get(
+        resp = database_http.get(
             f"{TMDB_BASE}/search/person",
             params={"query": name, "include_adult": "true", "language": "en-US", "page": 1},
             headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
@@ -26123,7 +26124,7 @@ def _tmdb_save_performer_headshot(row_id: int, tmdb_person_id: str) -> bool:
     if not api_key:
         return False
     try:
-        resp = requests.get(
+        resp = database_http.get(
             f"{TMDB_BASE}/person/{tmdb_person_id}/images",
             headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
             timeout=10,
@@ -26136,7 +26137,7 @@ def _tmdb_save_performer_headshot(row_id: int, tmdb_person_id: str) -> bool:
         profile_path = profiles[0].get("file_path")
         if not profile_path:
             return False
-        img_resp = requests.get(
+        img_resp = database_http.get(
             f"https://image.tmdb.org/t/p/w500{profile_path}", timeout=15
         )
         img_resp.raise_for_status()
@@ -26344,7 +26345,7 @@ def _save_performer_poster_image(row_id: int) -> bool:
     tpdb_id = (row.get("match_tpdb_id") or "").strip()
     if tpdb_id:
         try:
-            resp = requests.get(
+            resp = database_http.get(
                 TPDB_PERFORMER_DETAIL.format(id=tpdb_id),
                 headers=_tpdb_headers(), timeout=12,
             )
@@ -28207,7 +28208,7 @@ def _ext_link_preview_thumb(site: str, url: str) -> str | None:
         if not pid:
             return None
         try:
-            resp = requests.get(
+            resp = database_http.get(
                 f"{TMDB_BASE}/person/{pid}",
                 headers=get_tmdb_headers(),
                 timeout=8,
@@ -28322,7 +28323,7 @@ def _tpdb_performer_fetch(tpdb_id: str) -> dict | None:
     if not sid:
         return None
     try:
-        resp = requests.get(
+        resp = database_http.get(
             TPDB_PERFORMER_DETAIL.format(id=quote(sid, safe="")),
             headers=_tpdb_headers(),
             timeout=15,
@@ -28344,7 +28345,7 @@ def _tpdb_performer_fetch_by_name(name: str) -> dict | None:
     if not nm:
         return None
     try:
-        resp = requests.get(
+        resp = database_http.get(
             TPDB_PERFORMER_SEARCH,
             params={"q": nm},
             headers=_tpdb_headers(),
@@ -28589,7 +28590,7 @@ async def api_performer_popup(
             row = dict(r)
 
     # Parallelize every external DB lookup. Each helper is a sync
-    # `requests.get` (TPDB) or sync GraphQL (StashDB/FansDB/JAVStash);
+    # `database_http.get` (TPDB) or sync GraphQL (StashDB/FansDB/JAVStash);
     # left sequential they would chain 3–5 round trips at ~200–500 ms
     # each, blocking the FastAPI event loop. `asyncio.gather` fires
     # them concurrently; the slowest one sets the latency floor.
@@ -30758,7 +30759,7 @@ def _tpdb_tag_image_url(tag_id: str, api_key: str) -> str | None:
     image or the API call fails. Small wrapper — TPDB's tag endpoint
     returns an `image` field when populated."""
     try:
-        r = requests.get(
+        r = database_http.get(
             f"https://api.theporndb.net/tags/{tag_id}",
             headers={"Authorization": f"Bearer {api_key}", "Accept": "application/json"},
             timeout=10,
@@ -32091,7 +32092,7 @@ def api_vice_logo_upload(payload: dict):
             return JSONResponse({"error": f"bad data_url: {e}"}, status_code=400)
     elif image_url:
         try:
-            r = requests.get(image_url, timeout=15, allow_redirects=True)
+            r = database_http.get(image_url, timeout=15, allow_redirects=True)
             r.raise_for_status()
             img_bytes = r.content
         except requests.RequestException as e:
@@ -34281,7 +34282,7 @@ async def api_performers_set_poster_role(payload: dict = Body(...)):
                 {"error": "Local poster file not found on disk"},
                 status_code=404,
             )
-        # ``requests.get`` and ``Path.read_bytes`` both block; if the
+        # ``database_http.get`` and ``Path.read_bytes`` both block; if the
         # remote host is slow the 35s timeout freezes the entire event
         # loop, so /api/queue, /api/status, other tile clicks — all sit
         # waiting for one poster to land. Off-thread both so setting a
@@ -34532,7 +34533,7 @@ async def api_favourites_apply_image(payload: dict = Body(...)):
                 status_code=400,
             )
         # Off-thread both the local read and the remote download —
-        # requests.get carries a 35s timeout, and blocking the async
+        # database_http.get carries a 35s timeout, and blocking the async
         # event loop while an image transfers freezes every other
         # in-flight request (queue polling, other tile clicks, …).
         if local_path is not None:
@@ -34801,7 +34802,7 @@ def movies_tpdb_test():
         url = "https://api.theporndb.net/movies"
         params = {"page": 1, "limit": 10}
         headers = _tpdb_headers()
-        resp = requests.get(url, params=params, headers=headers, timeout=15)
+        resp = database_http.get(url, params=params, headers=headers, timeout=15)
         return {
             "status": resp.status_code,
             "url": resp.url,
@@ -35062,7 +35063,7 @@ def api_performers_genders_by_name(names: str):
 def movies_tpdb_detail(movie_id: str):
     """Get full TPDB movie detail."""
     try:
-        resp = requests.get(f"https://api.theporndb.net/movies/{movie_id}",
+        resp = database_http.get(f"https://api.theporndb.net/movies/{movie_id}",
                             headers=_tpdb_headers(), timeout=15)
         if resp.status_code != 200:
             return JSONResponse({"error": f"TPDB returned {resp.status_code}"}, status_code=resp.status_code)
@@ -35335,7 +35336,7 @@ def _build_movie_info_payload(row: dict) -> dict:
 
     if tpdb_id:
         try:
-            resp = requests.get(
+            resp = database_http.get(
                 f"https://api.theporndb.net/movies/{tpdb_id}",
                 headers=_tpdb_headers(), timeout=15,
             )
@@ -35460,7 +35461,7 @@ def movies_tpdb_test():
         url = "https://api.theporndb.net/movies"
         params = {"page": 1, "limit": 10}
         headers = _tpdb_headers()
-        resp = requests.get(url, params=params, headers=headers, timeout=15)
+        resp = database_http.get(url, params=params, headers=headers, timeout=15)
         return {
             "status": resp.status_code,
             "url": resp.url,
@@ -40847,7 +40848,7 @@ def _library_scene_backfill_worker(pairs: list[tuple[str, str]]) -> None:
                 # phash + duration and shape into stash-box-compatible
                 # fingerprint dicts so scene_fingerprints_upsert lands
                 # them correctly.
-                resp = requests.get(
+                resp = database_http.get(
                     f"https://api.theporndb.net/scenes/{quote(sid, safe='')}",
                     headers=_tpdb_headers(),
                     timeout=12,
@@ -41400,7 +41401,7 @@ def metadata_create(payload: dict):
             if not tpid_s:
                 return None, "empty id"
             try:
-                r = requests.get(
+                r = database_http.get(
                     TPDB_PERFORMER_DETAIL.format(id=quote(tpid_s, safe="")),
                     headers=_tpdb_headers(), timeout=15,
                 )
@@ -41441,7 +41442,7 @@ def metadata_create(payload: dict):
             try:
                 name_q = (payload.get("name") or "").strip()
                 if name_q:
-                    sr = requests.get(TPDB_PERFORMER_SEARCH, params={"q": name_q}, headers=_tpdb_headers(), timeout=10)
+                    sr = database_http.get(TPDB_PERFORMER_SEARCH, params={"q": name_q}, headers=_tpdb_headers(), timeout=10)
                     if sr.status_code == 200:
                         hits = sr.json().get("data") or []
                         # Skip the id we already know is dead so we
@@ -41921,10 +41922,10 @@ def get_scenes_recent_cached_or_compute(
 
             if not tpdb_id and performer_name and allow_name_fallback:
                 if entity_type == "performer":
-                    r = requests.get(TPDB_PERFORMER_SEARCH, params={"q": performer_name},
+                    r = database_http.get(TPDB_PERFORMER_SEARCH, params={"q": performer_name},
                                      headers=_tpdb_headers(), timeout=10)
                 else:
-                    r = requests.get(TPDB_STUDIO_SEARCH, params={"q": performer_name},
+                    r = database_http.get(TPDB_STUDIO_SEARCH, params={"q": performer_name},
                                      headers=_tpdb_headers(), timeout=10)
                 if r.status_code == 200:
                     data = r.json().get("data") or []
@@ -41947,7 +41948,7 @@ def get_scenes_recent_cached_or_compute(
                 # filter pool by fetching bounded pages instead of an invalid limit.
                 data_raw = []
                 for page in range(1, 4):
-                    resp = requests.get(url, params={"page": page, "per_page": 25},
+                    resp = database_http.get(url, params={"page": page, "per_page": 25},
                                         headers=_tpdb_headers(), timeout=15)
                     if resp.status_code != 200:
                         raise RuntimeError(f"TPDB returned HTTP {resp.status_code}")
@@ -42051,7 +42052,7 @@ def get_scenes_recent_cached_or_compute(
                   searchPerformer(term: $term, limit: 1) { id name }
                 }
                 """
-                r = requests.post(endpoint,
+                r = database_http.post(endpoint,
                     json={"query": search_gql, "variables": {"term": search_name}},
                     headers={"ApiKey": api_key, "Content-Type": "application/json"},
                     timeout=10)
@@ -42088,7 +42089,7 @@ def get_scenes_recent_cached_or_compute(
                     "direction": "DESC"
                 }
             }
-            r2 = requests.post(endpoint,
+            r2 = database_http.post(endpoint,
                 json={"query": scenes_gql, "variables": variables},
                 headers={"ApiKey": api_key, "Content-Type": "application/json"},
                 timeout=15)
@@ -42332,7 +42333,7 @@ def get_discover_performer_images_cached_or_compute(
             return []
         try:
             url = TPDB_PERFORMER_SEARCH if kind == "performer" else TPDB_STUDIO_SEARCH
-            r = requests.get(url, params={"q": qname}, headers=_tpdb_headers(), timeout=8)
+            r = database_http.get(url, params={"q": qname}, headers=_tpdb_headers(), timeout=8)
             if r.status_code != 200:
                 return []
             data = r.json().get("data") or []
@@ -42368,7 +42369,7 @@ def get_discover_performer_images_cached_or_compute(
                 id name gender images { url }
               }
             }"""
-            r = requests.post(endpoint, json={"query": gql, "variables": {"term": qname}},
+            r = database_http.post(endpoint, json={"query": gql, "variables": {"term": qname}},
                               headers={"ApiKey": key, "Content-Type": "application/json"}, timeout=8)
             if r.status_code != 200:
                 return []
@@ -42398,7 +42399,7 @@ def get_discover_performer_images_cached_or_compute(
             if not lookup and nm:
                 try:
                     qurl = TPDB_PERFORMER_SEARCH if kind == "performer" else TPDB_STUDIO_SEARCH
-                    r = requests.get(qurl, params={"q": nm}, headers=_tpdb_headers(), timeout=8)
+                    r = database_http.get(qurl, params={"q": nm}, headers=_tpdb_headers(), timeout=8)
                     if r.status_code == 200:
                         data = r.json().get("data") or []
                         if data:
@@ -42837,7 +42838,7 @@ def _fetch_performer_scenes(name: str, headers: dict) -> list[dict]:
     """Fetch recent scenes for a single performer from TPDB. Used in thread pool."""
     scenes = []
     try:
-        resp = requests.get(
+        resp = database_http.get(
             TPDB_PERFORMER_SEARCH,
             params={"q": name},
             headers=headers,
@@ -42854,7 +42855,7 @@ def _fetch_performer_scenes(name: str, headers: dict) -> list[dict]:
         if not perf_id:
             return []
 
-        resp2 = requests.get(
+        resp2 = database_http.get(
             f"https://api.theporndb.net/performers/{perf_id}/scenes",
             headers=headers,
             timeout=10,
@@ -43962,7 +43963,7 @@ def _fetch_scene_info_tpdb(scene_id: str) -> dict:
     if not (db.get_settings().get("api_key_tpdb") or "").strip():
         return {}
     try:
-        resp = requests.get(
+        resp = database_http.get(
             f"https://api.theporndb.net/scenes/{quote(sid, safe='')}",
             headers=_tpdb_headers(),
             timeout=15,
@@ -44233,7 +44234,7 @@ def _fetch_tpdb_favorite_rss_feed_scenes(feed_url: str, limit: int, source_tag: 
     headers = _tpdb_headers()
     ordered_ids: list[str] = []
     try:
-        resp = requests.get(feed_url, headers=headers, timeout=22)
+        resp = database_http.get(feed_url, headers=headers, timeout=22)
         if resp.status_code != 200:
             emit(f"FEED RSS fetch HTTP {resp.status_code} ({feed_url})")
             return []
@@ -44250,7 +44251,7 @@ def _fetch_tpdb_favorite_rss_feed_scenes(feed_url: str, limit: int, source_tag: 
 
     def _one(sid: str) -> tuple[str, dict | None]:
         try:
-            resp = requests.get(
+            resp = database_http.get(
                 f"https://api.theporndb.net/scenes/{sid}",
                 headers=_tpdb_headers(),
                 timeout=14,
@@ -44294,7 +44295,7 @@ def _fetch_tpdb_feed_from_favorites_rss(limit: int = 24) -> list[dict]:
     ordered_ids: list[str] = []
     for url in feed_urls:
         try:
-            resp = requests.get(url, headers=headers, timeout=22)
+            resp = database_http.get(url, headers=headers, timeout=22)
             if resp.status_code != 200:
                 continue
             for sid in _tpdb_atom_feed_scene_ids(resp.text):
@@ -44312,7 +44313,7 @@ def _fetch_tpdb_feed_from_favorites_rss(limit: int = 24) -> list[dict]:
 
     def _one(sid: str) -> tuple[str, dict | None]:
         try:
-            resp = requests.get(
+            resp = database_http.get(
                 f"https://api.theporndb.net/scenes/{sid}",
                 headers=_tpdb_headers(),
                 timeout=14,
@@ -45383,7 +45384,7 @@ def _sync_library_to_database_favourites(source: str) -> dict:
         # This endpoint toggles, so never POST without a successful membership read.
         for kind in ("performer", "site"):
             try:
-                response = requests.get("https://api.theporndb.net/favourites", params={"type": kind},
+                response = database_http.get("https://api.theporndb.net/favourites", params={"type": kind},
                                         headers=_tpdb_headers(), timeout=20)
                 if response.status_code != 200:
                     return {"error": f"Could not read TPDB {kind} favourites: HTTP {response.status_code}; no changes sent"}
@@ -45406,7 +45407,7 @@ def _sync_library_to_database_favourites(source: str) -> dict:
                 kind = "performer" if row["kind"] == "performer" else "site"
                 endpoint = "performers" if kind == "performer" else "sites"
                 if not entity_id.isdigit():
-                    response = requests.get(f"https://api.theporndb.net/{endpoint}/{entity_id}",
+                    response = database_http.get(f"https://api.theporndb.net/{endpoint}/{entity_id}",
                                             headers=_tpdb_headers(), timeout=10)
                     if response.status_code != 200:
                         return _failure(f"TPDB ID lookup: HTTP {response.status_code}")
@@ -45416,7 +45417,7 @@ def _sync_library_to_database_favourites(source: str) -> dict:
                         return _failure("TPDB ID lookup returned no numeric ID")
                 if entity_id in tpdb_existing[kind]:
                     return "already"
-                response = requests.post("https://api.theporndb.net/favourites",
+                response = database_http.post("https://api.theporndb.net/favourites",
                     params={"type": kind, "value": int(entity_id)}, headers=_tpdb_headers(), timeout=10)
                 if response.status_code != 200:
                     return _failure(f"TPDB favourite: HTTP {response.status_code}")
@@ -45425,7 +45426,7 @@ def _sync_library_to_database_favourites(source: str) -> dict:
                 tpdb_existing[kind].add(entity_id)
                 return "added"
             mutation = "favoritePerformer" if row["kind"] == "performer" else "favoriteStudio"
-            response = requests.post(endpoints[source], headers={"ApiKey": key, "Content-Type": "application/json"},
+            response = database_http.post(endpoints[source], headers={"ApiKey": key, "Content-Type": "application/json"},
                 json={"query": f"mutation Favourite($id: ID!) {{ {mutation}(id: $id, favorite: true) }}",
                       "variables": {"id": entity_id}}, timeout=10)
             payload = response.json()
@@ -45571,7 +45572,7 @@ def _stashbox_resolve_entity(endpoint: str, api_key: str, kind: str, name: str) 
     if not gql:
         return []
     try:
-        r = requests.post(
+        r = database_http.post(
             endpoint,
             headers={"ApiKey": api_key, "Content-Type": "application/json"},
             json={"query": gql, "variables": {"n": name}},
@@ -45833,7 +45834,7 @@ def api_scenes_search(payload: dict = Body(...)):
             if len(input_obj) <= 4 and q:
                 input_obj["text"] = q
 
-            r = requests.post(
+            r = database_http.post(
                 endpoint,
                 headers={"ApiKey": key, "Content-Type": "application/json"},
                 json={"query": gql_query, "variables": {"input": input_obj}},
@@ -46016,7 +46017,7 @@ def _discover_tpdb_tag_feed(refresh: bool = False, _background: bool = False) ->
             # Persist the cursor between bounded batches instead of restarting.
             while len(scenes) < 25 and pages < 4 and time.monotonic() < deadline:
                 pages += 1
-                response = requests.get("https://api.theporndb.net/scenes",
+                response = database_http.get("https://api.theporndb.net/scenes",
                     params=params + [("page", str(page))], headers=_tpdb_headers(), stream=True, timeout=min(10, max(1, deadline-time.monotonic())))
                 try:
                     response.raise_for_status()
@@ -46597,7 +46598,7 @@ def _wanted_enrich_row(row_id: int) -> None:
         if source in ("tpdb", "theporndb", "porndb") and keys.get("tpdb"):
             path = "movies" if kind == "movie" else "scenes"
             try:
-                r = requests.get(
+                r = database_http.get(
                     f"https://api.theporndb.net/{path}/{ext_id}",
                     headers=_tpdb_headers(),
                     timeout=12,
@@ -47070,7 +47071,7 @@ def api_wanted_refresh(wanted_id: int):
         # TPDB scenes + movies: single-endpoint REST fetch with rich body.
         if source in ("tpdb", "theporndb", "porndb"):
             path = "movies" if kind == "movie" else "scenes"
-            r = requests.get(
+            r = database_http.get(
                 f"https://api.theporndb.net/{path}/{ext_id}",
                 headers=_tpdb_headers(),
                 timeout=12,
@@ -47743,13 +47744,13 @@ def prowlarr_grab_endpoint(payload: dict):
     # Helper: fetch torrent URL, handling magnet redirects
     def _fetch_torrent(url):
         """Returns (magnet_url, torrent_bytes) — one will be set."""
-        r = requests.get(url, timeout=20, allow_redirects=False)
+        r = database_http.get(url, timeout=20, allow_redirects=False)
         if r.status_code in (301, 302, 303, 307, 308):
             loc = r.headers.get("Location", "")
             if loc.startswith("magnet:"):
                 emit("GRAB download link redirected to magnet")
                 return loc, None
-            r = requests.get(loc, timeout=20, allow_redirects=True)
+            r = database_http.get(loc, timeout=20, allow_redirects=True)
         if r.status_code == 200:
             return None, r.content
         raise Exception(f"Failed to fetch torrent (HTTP {r.status_code})")
@@ -47760,7 +47761,7 @@ def prowlarr_grab_endpoint(payload: dict):
             return {"error": "No NZB download client configured — add one in Settings"}
         try:
             emit(f"GRAB nzb url → {download_url[:120]}")
-            r = requests.get(download_url, timeout=20, allow_redirects=True)
+            r = database_http.get(download_url, timeout=20, allow_redirects=True)
             emit(f"GRAB nzb fetch → {r.status_code} size={len(r.content)}")
             if r.status_code != 200:
                 return {"error": f"Failed to fetch NZB file (HTTP {r.status_code})"}
@@ -47803,7 +47804,7 @@ def prowlarr_grab_endpoint(payload: dict):
                 # Defaults map: -100 Very Low / -50 Low / 0 Normal /
                 # 50 High / 100 Very High / 900 Force.
                 _nzbget_prio = _priority_int(nzb_priority_raw, (-1000, 1000))
-                gr = requests.post(
+                gr = database_http.post(
                     f"http://{nzb_host}:{port}/jsonrpc",
                     json={"method": "append", "params": [
                         nzbget_job_name,
@@ -47847,7 +47848,7 @@ def prowlarr_grab_endpoint(payload: dict):
                 # SABnzbd `priority`: -2 Paused / -1 Low / 0 Normal /
                 # 1 High / 2 Force.
                 _sab_prio = _priority_int(nzb_priority_raw, (-2, 2))
-                gr = requests.post(
+                gr = database_http.post(
                     f"http://{nzb_host}:{port}/sabnzbd/api",
                     data={"mode": "addfile", "apikey": nzb_apikey, "cat": category, "output": "json", "nzbname": clean_job_name, "priority": str(_sab_prio)},
                     files={"nzbfile": (nzb_filename, nzb_content)},
@@ -48302,7 +48303,7 @@ def prowlarr_status():
     if not base:
         return {"connected": False, "error": "Not configured"}
     try:
-        resp = requests.get(f"{base}/api/v1/system/status",
+        resp = database_http.get(f"{base}/api/v1/system/status",
                             headers=_prowlarr_headers(), timeout=8)
         resp.raise_for_status()
         d = resp.json()
@@ -48366,7 +48367,7 @@ def metadata_preview(type: str, source: str, id: str):
             links.append({"label": "TPDB", "url": f"https://theporndb.net/performers/{slug}"})
         elif performer_name and settings.get("api_key_tpdb"):
             try:
-                r = requests.get(TPDB_PERFORMER_SEARCH, params={"q": performer_name},
+                r = database_http.get(TPDB_PERFORMER_SEARCH, params={"q": performer_name},
                                  headers=_tpdb_headers(), timeout=8)
                 if r.status_code == 200:
                     pd = r.json().get("data") or []
@@ -48380,7 +48381,7 @@ def metadata_preview(type: str, source: str, id: str):
         if settings.get("api_key_stashdb"):
             try:
                 gql = 'query($t:String!){searchPerformer(term:$t,limit:1){id name urls{url type}}}'
-                r = requests.post("https://stashdb.org/graphql",
+                r = database_http.post("https://stashdb.org/graphql",
                     json={"query": gql, "variables": {"t": performer_name}},
                     headers={"ApiKey": settings['api_key_stashdb'],
                              "Content-Type": "application/json"}, timeout=8)
@@ -48426,7 +48427,7 @@ def metadata_preview(type: str, source: str, id: str):
                 }
                 """
                 jk = (settings.get("api_key_javstash") or "").strip()
-                r = requests.post(
+                r = database_http.post(
                     JAVSTASH_ENDPOINT,
                     json={"query": gql, "variables": {"t": performer_name}},
                     headers={"ApiKey": jk, "Content-Type": "application/json"},

@@ -1,4 +1,5 @@
 """Persistent, paginated performer credits. Source failures retain the last good scan."""
+from app.integrations import database_http
 import hashlib
 import json
 import re
@@ -45,11 +46,11 @@ def fetch_source(source, performer_id, api_key, session=requests, limit=None):
     rows, seen = [], set()
     for page in range(1, 1001):
         if source == 'tpdb':
-            response = session.get(host + '/performers/' + quote(performer_id, safe='') + '/scenes',
+            response = database_http.get(host + '/performers/' + quote(performer_id, safe='') + '/scenes', session=session,
                 headers={'Authorization': 'Bearer ' + api_key, 'Accept': 'application/json'},
                 params={'page': page, 'per_page': 25}, timeout=30)
         else:
-            response = session.post(host + '/graphql', headers={'ApiKey': api_key},
+            response = database_http.post(host + '/graphql', session=session, headers={'ApiKey': api_key},
                 json={'query': QUERY, 'variables': {'input': {'page': page, 'per_page': 50,
                 'sort': 'DATE', 'direction': 'DESC',
                 'performers': {'value': [performer_id], 'modifier': 'INCLUDES'}}}}, timeout=30)

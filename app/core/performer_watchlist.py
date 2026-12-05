@@ -1,4 +1,5 @@
 """Unidentified performers: persisted leads, explicit identity confirmation."""
+from app.integrations import database_http
 import json
 import logging
 import threading
@@ -253,10 +254,10 @@ def search_source(source, names, settings, urls=()):
         url_terms = ['https://' + key for key in dict.fromkeys(profile_url_key(u) for u in urls) if key]
         for name in list(dict.fromkeys(search_terms(names) + url_terms)):
             if source == 'TPDB':
-                response = requests.get(endpoint, params={'q': name}, headers={'Authorization': 'Bearer '+settings[key]}, timeout=15)
+                response = database_http.get(endpoint, params={'q': name}, headers={'Authorization': 'Bearer '+settings[key]}, timeout=15)
             else:
                 query = 'query($name: String!) { searchPerformer(term: $name, limit: 25) { id name aliases images { url } urls { url } } }'
-                response = requests.post(endpoint, json={'query': query, 'variables': {'name': name}}, headers={'ApiKey': settings[key]}, timeout=15)
+                response = database_http.post(endpoint, json={'query': query, 'variables': {'name': name}}, headers={'ApiKey': settings[key]}, timeout=15)
             response.raise_for_status()
             body = response.json()
             if body.get('errors'): raise ValueError('Database returned an error')
@@ -296,7 +297,7 @@ def search_external(source, names):
             # The creator catalogue is shared across all watchlist entries.
             with _creators_lock:
                 if time.time() - _creators_cache[0] > 3600:
-                    response = requests.get(COOMER_BASE + '/api/v1/creators',
+                    response = database_http.get(COOMER_BASE + '/api/v1/creators',
                                             headers={'Accept': 'application/json'}, timeout=30)
                     response.raise_for_status()
                     creators = response.json()
@@ -481,7 +482,7 @@ def submit_draft(identity, source, destination, confirm_same_name=False):
             with db.get_conn() as c:
                 c.execute('UPDATE performer_watchlist SET submissions=? WHERE id=?',(json.dumps(receipts),identity));c.commit()
         persist()
-        response=requests.post(endpoint,headers={'ApiKey':token},json={
+        response=database_http.post(endpoint,headers={'ApiKey':token},json={
             'query':'mutation($input: PerformerDraftInput!) { submitPerformerDraft(input: $input) { id } }',
             'variables':{'input':data}},timeout=30)
         response.raise_for_status()

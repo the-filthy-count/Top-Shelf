@@ -92,11 +92,18 @@ def active_waits():
 def send_once(endpoint, request):
     """UI/detail calls share security blocks without waiting on rate limits."""
     _check_blocked(endpoint)
+    delay = remaining(endpoint)
+    if delay > 0:
+        raise RateLimited('Provider cooling down', delay)
     response = request()
     if _is_cloudflare_block(response):
         retry_after = response.headers.get('Retry-After')
         response.close()
         _block(endpoint, retry_after)
+    if response.status_code == 429:
+        retry_after = response.headers.get('Retry-After')
+        response.close()
+        rate_limited(endpoint, retry_after)
     return response
 
 

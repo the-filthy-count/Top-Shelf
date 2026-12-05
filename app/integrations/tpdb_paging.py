@@ -10,8 +10,8 @@ class ListResponse:
         return getattr(self.response, name)
 
 def get_list(url, *, params=None, requester=None, **kwargs):
-    import requests
-    requester = requester or requests.get
+    from app.integrations.database_http import get
+    requester = requester or get
     pairs = list((params or {}).items()) if isinstance(params, dict) else list(params or [])
     values = dict(pairs)
     size = max(1, int(values.get('per_page', values.get('limit', 25))))
