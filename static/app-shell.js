@@ -832,6 +832,7 @@
       // Populated by the __tsInjectDlStats loop which re-parents the
       // shared `.ts-dl-stats` pill into this slot on every page. CSS
       // shapes the pill into a horizontal 3-tile strip.
+      '<div id="tsDatabaseStatus" class="ts-db-status" aria-label="Database status" hidden></div>' +
       '<div class="ts-sidebar__dlstats-slot"></div>' +
       // Version pill — pinned to the very bottom of the sidebar,
       // rendered as its own edge-to-edge section at ~half the

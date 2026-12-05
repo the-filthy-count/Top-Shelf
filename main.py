@@ -18934,6 +18934,7 @@ def _filing_jobs_snapshot():
 
 @app.get("/api/activity/banner")
 async def api_activity_banner():
+    from app.integrations.provider_status import snapshot as provider_status_snapshot
     db.notifications_delete_expired()
     with _library_index_lock:
         library_index = dict(_library_index_progress)
@@ -18955,6 +18956,7 @@ async def api_activity_banner():
     }
     return {
         "server_time": time.time(),
+        "database_status": provider_status_snapshot(db.get_settings()),
         "filing_jobs": await run_in_threadpool(_filing_jobs_snapshot),
         "deleting": list(_queue_deletions),
         "running": processing_state["running"],

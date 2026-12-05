@@ -6,6 +6,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 import requests
+from app.integrations import provider_status
 
 USER_AGENT = 'Top-Shelf (+https://github.com/the-filthy-count/Top-Shelf)'
 _HOSTS = {'javstash.org', 'stashdb.org', 'fansdb.cc', 'api.theporndb.net', 'theporndb.net'}
@@ -92,7 +93,7 @@ def post(url, *, session=None, **kwargs):
     def request():
         while (delay := _delay(url)) > 0:
             time.sleep(delay)
-        return (session or requests).post(url, **options)
+        return provider_status.request(url, lambda: (session or requests).post(url, **options))
     if urlsplit(url).hostname in _HOSTS:
         from app.integrations.fingerprint_cooldown import send_once
         response = send_once(url, request)
@@ -105,7 +106,7 @@ async def post_async(client, url, **kwargs):
     options, legacy = prepare(url, kwargs)
     while (delay := _delay(url)) > 0:
         await asyncio.sleep(delay)
-    return _restore(await client.post(url, **options), legacy)
+    return _restore(await provider_status.request_async(url, lambda: client.post(url, **options)), legacy)
 
 
 def get(url, *, session=None, **kwargs):
@@ -113,7 +114,7 @@ def get(url, *, session=None, **kwargs):
     def request():
         while (delay := _delay(url)) > 0:
             time.sleep(delay)
-        return (session or requests).get(url, **options)
+        return provider_status.request(url, lambda: (session or requests).get(url, **options))
     if urlsplit(url).hostname in _HOSTS:
         from app.integrations.fingerprint_cooldown import send_once
         return send_once(url, request)

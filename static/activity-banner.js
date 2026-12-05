@@ -1243,16 +1243,61 @@
     } catch (_) {}
   }
 
+  var databaseStatuses = [];
+  var databaseStatusAt = 0;
+  var databaseStatusTimer = null;
+  var databaseCooldownTotals = {};
+
+  function updateDatabaseStatus(rows) {
+    databaseStatuses = Array.isArray(rows) ? rows : [];
+    databaseStatusAt = performance.now();
+    databaseStatuses.forEach(function (row) {
+      databaseCooldownTotals[row.id] = row.state === 'cooldown'
+        ? Math.max(Number(row.seconds) || 0, databaseCooldownTotals[row.id] || 0) : 0;
+    });
+    renderDatabaseStatus();
+  }
+
+  function renderDatabaseStatus() {
+    var host = document.getElementById('tsDatabaseStatus');
+    if (!host) return;
+    var elapsed = Math.max(0, (performance.now() - databaseStatusAt) / 1000);
+    host.hidden = !databaseStatuses.length;
+    host.innerHTML = databaseStatuses.filter(function (row) {
+      return ['stashdb', 'tpdb', 'fansdb', 'javstash'].includes(row.id);
+    }).map(function (row) {
+      var seconds = Math.max(0, Math.ceil((Number(row.seconds) || 0) - elapsed));
+      var state = elapsed > 90 ? 'unknown' : row.state;
+      var detail = elapsed > 90 ? 'Status updates unavailable' : row.detail;
+      var indicator;
+      if (state === 'cooldown' && seconds > 0) {
+        var label = Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+        var progress = Math.min(1, seconds / Math.max(1, databaseCooldownTotals[row.id] || seconds));
+        indicator = '<span class="ts-db-status__ring" style="--remaining:' + (progress * 360) + 'deg"><span>' + label + '</span></span>';
+        detail = 'Cooldown: ' + label + ' remaining';
+      } else {
+        if (state === 'cooldown') { state = 'unknown'; detail = 'Cooldown ended; awaiting next request'; }
+        var icon = state === 'ok' ? 'fa-check' : state === 'error' ? 'fa-triangle-exclamation' : 'fa-circle-question';
+        indicator = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i>';
+      }
+      // Labels and details originate in the credential-free status API, never provider responses.
+      var title = String(row.name + ': ' + detail).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+      return '<span class="ts-db-status__item ts-db-status__item--' + state + '" tabindex="0" role="img" aria-label="' + title + '" title="' + title + '"><img src="/static/logos/' + row.id + '.webp" alt="" aria-hidden="true">' + indicator + '</span>';
+    }).join('');
+  }
+
   var tickPending = false;
   function tick() {
     if (tickPending) return;
     tickPending = true;
     fetch("/api/activity/banner", { cache: "no-store", signal: AbortSignal.timeout(10000) })
       .then(function (r) {
+        if (!r.ok) throw new Error('Status request failed');
         return r.json();
       })
       .then(function (data) {
         _lastBannerData = data || {};
+        updateDatabaseStatus(_lastBannerData.database_status);
         render(_lastBannerData);
         _updateGlobalStatusBar(_lastBannerData);
         _broadcastFilingNow(_lastBannerData.filing_now);
@@ -1365,6 +1410,7 @@
 
   function startPolling() {
     if (pollTimer) return;
+    databaseStatusTimer = setInterval(renderDatabaseStatus, 1000);
     if (typeof window.__tsFlushPendingToasts === "function") {
       window.__tsFlushPendingToasts();
     }
@@ -1386,6 +1432,8 @@
   }
 
   function stopPolling() {
+    clearInterval(databaseStatusTimer);
+    databaseStatusTimer = null;
     if (pollTimer) {
       clearInterval(pollTimer);
       pollTimer = null;
