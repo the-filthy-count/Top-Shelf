@@ -6,8 +6,11 @@ filesystem write/rename events, and `/api/library/post-process` notifications en
 affected records. Incomplete records are seeded once when upgrading.
 
 Explicit post-process outputs survive restarts. Files must remain stable for at
-least 60 seconds before fingerprinting. Decode/storage failures remain queued with
-backoff; new events wake them. Versioned acknowledgement preserves events arriving
+least 60 seconds before fingerprinting. Decode/probe failures retain their visible error and a durable file signature,
+but leave the automatic worklist. A changed size or modification time permits
+a fresh attempt; unchanged events and elapsed time do not. Storage outages
+still use backoff. Health → Errors provides per-file manual retry; Library Index
+also explicitly retries flagged files. Errors clear only after verification succeeds. Versioned acknowledgement preserves events arriving
 while a file is being processed. Unchanged files require no filesystem checks when
 the worklist is empty.
 

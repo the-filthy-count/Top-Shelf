@@ -2,6 +2,7 @@
 /* Block 1/3: main /health page logic. */
 
   let scanning = false;
+  let _mediaErrors = null;
   let _healthResults = null;
   let _healthRoots = [];
   let _libraryStats = null;
@@ -29,10 +30,14 @@
       this.pendingOnly = false;
     },
   };
-  const METRIC_ORDER = ['total_videos', 'library_disk', 'orphaned', 'nfo_no_video', 'folder_no_tvshow_nfo', 'video_no_nfo', 'duplicates', 'empty_folder', 'performers', 'lib_movies', 'log', 'history'];
+  const METRIC_ORDER = ['media_errors', 'total_videos', 'library_disk', 'orphaned', 'nfo_no_video', 'folder_no_tvshow_nfo', 'video_no_nfo', 'duplicates', 'empty_folder', 'performers', 'lib_movies', 'log', 'history'];
   const DISK_INCLUDE_LS = 'topShelfDiskIncludeKeys';
   let _diskIncludeKeys = null;
   const METRIC_META = {
+    media_errors: {
+      title: 'Video Errors',
+      sub: 'Videos with recorded decoding or probing failures. These may be damaged or unreadable. They stay flagged until verification succeeds. Automatic retries require a changed file; use the retry button to check a file again manually.',
+    },
     nfo_no_video: {
       title: 'Orphaned Metadata',
       sub: 'Episode or movie NFO files with no matching video in the same folder (excluding tvshow.nfo).',
@@ -732,6 +737,7 @@
         ? padSkyCounter(formatted)
         : formatted;
     };
+    setText('statMediaErrors', _mediaErrors === null ? '-' : _mediaErrors.filter(r => pathInScope(r.destination)).length);
     setText('statTotal',        scopedVideoCount());
     setText('statDup',          dupGroupsScopedForCounter().length);
     setText('statOrphanAll',    orphanedAllCount);
@@ -1275,6 +1281,50 @@
     }
   }
 
+  async function loadMediaErrors() {
+    const response = await fetch('/api/health/media-errors', {cache: 'no-store'});
+    if (!response.ok) throw new Error('Could not load video errors');
+    _mediaErrors = (await response.json()).files || [];
+    refreshStatNumbers();
+  }
+
+  async function renderMediaErrors(listEl) {
+    try {
+      await loadMediaErrors();
+      if (_selectedMetric !== 'media_errors') return;
+      const rows = _mediaErrors.filter(r => pathInScope(r.destination));
+      listEl.innerHTML = rows.map(row => `<div class="issue-row">
+        <div class="issue-row-path"><strong>${esc(row.current_filename || row.destination)}</strong>
+          <div>${esc(row.destination)}</div><div style="color:var(--amber)">${esc(row.media_error)}</div></div>
+        <span class="issue-row-actions"><button type="button" class="btn-tiny" data-media-retry="${row.id}" title="Retry verification" aria-label="Retry verification"><i class="fa-solid fa-rotate-right" aria-hidden="true"></i></button></span>
+      </div>`).join('') || '<div class="empty">No recorded video errors in this scope.</div>';
+      listEl.querySelectorAll('[data-media-retry]').forEach(button => {
+        button.onclick = async () => {
+          const row = rows.find(r => String(r.id) === button.dataset.mediaRetry);
+          button.disabled = true;
+          button.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i>';
+          try {
+            const response = await fetch('/api/library/post-process', {
+              method: 'POST', headers: {'Content-Type':'application/json'},
+              body: JSON.stringify({original_path: row.destination, output_path: row.destination})
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || 'Retry could not be queued');
+            button.title = 'Verification queued; error stays flagged until it succeeds';
+            button.setAttribute('aria-label', 'Verification queued');
+            button.innerHTML = '<i class="fa-solid fa-clock" aria-hidden="true"></i>';
+          } catch (error) {
+            button.disabled = false;
+            button.title = String(error.message || error);
+            button.innerHTML = '<i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>';
+          }
+        };
+      });
+    } catch (error) {
+      if (_selectedMetric === 'media_errors') listEl.textContent = error.message;
+    }
+  }
+
   async function renderDetail() {
     const key = _selectedMetric;
     const meta = METRIC_META[key] || { title: '—', sub: '' };
@@ -1295,6 +1345,14 @@
     }
     const listEl = document.getElementById('detailList');
     listEl.classList.remove('issue-list--disk-stretch');
+
+    if (key === 'media_errors') {
+      headAct.style.display = '';
+      headAct.innerHTML = '<button type="button" class="btn-tiny" id="refreshMediaErrors" title="Refresh errors" aria-label="Refresh errors"><i class="fa-solid fa-arrows-rotate" aria-hidden="true"></i></button>';
+      document.getElementById('refreshMediaErrors').onclick = () => renderMediaErrors(listEl);
+      await renderMediaErrors(listEl);
+      return;
+    }
 
     if (key === 'library_disk') {
       headAct.style.display = '';
@@ -4850,6 +4908,8 @@
     }
   }
 
+  void loadMediaErrors().catch(() => {});
+
   // Load performer/movie counts for stat tiles on page load
   (async function loadEmbCounts() {
     try {
@@ -4877,7 +4937,7 @@
       const rv = await fetch('/api/version');
       const dv = await rv.json();
       const v = dv.version || '?';
-      document.getElementById('statVersion').textContent = v;
+
       // Stash for the About modal so it renders without another round-trip.
       window._aboutVersion = v;
     } catch(e) {}

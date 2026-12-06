@@ -3256,7 +3256,7 @@ def _library_index_heavy_task(item: dict) -> dict:
         try:
             from library_reconcile import refresh
             row = db.library_file_get_by_destination(dest_str)
-            if row and refresh(db, row, vpath, compute_phash, _library_index_compute_media_probe_fields):
+            if row and refresh(db, row, vpath, compute_phash, _library_index_compute_media_probe_fields, force=True):
                 out["__probe_persisted"] = True
         except Exception as e:
             out["phash_err"] = str(e)
@@ -37923,7 +37923,7 @@ def run_library_index_job(*, retry_roots=None, retry_attempt=0) -> None:
                 _library_index_progress_tick(i + 1, str(vpath))
                 continue
             from library_reconcile import needs_hash
-            need_phash = needs_hash(row, vpath)
+            need_phash = needs_hash(row, vpath) or bool(row.get("media_error"))
             need_probe = _library_index_probe_needed(row, vpath)
             plans.append(
                 {
@@ -38142,6 +38142,9 @@ def run_phash3_rescan_job(*, scheduled_interval: bool = False) -> None:
                 db.library_file_mark_removed(int(r["id"]))
                 continue
             try:
+                from library_reconcile import failed_unchanged, signature
+                if scheduled_interval and r.get("media_error") and failed_unchanged(db, r, vp, signature(vp)):
+                    continue
                 h = compute_phash(vp)
                 db.library_file_set_phash3(int(r["id"]), h)
             except Exception as e:
@@ -39360,6 +39363,16 @@ async def library_sync_images():
     already up to date."""
     res = await run_in_threadpool(_background_library_image_mirror_sweep)
     return res
+
+
+@app.get("/api/health/media-errors")
+def health_media_errors():
+    """Recorded video verification failures, without reading or decoding files."""
+    with db.get_conn() as conn:
+        rows = [dict(r) for r in conn.execute("""SELECT id,destination,current_filename,media_error
+            FROM library_files WHERE COALESCE(is_removed,0)=0 AND TRIM(COALESCE(media_error,''))!=''
+            ORDER BY destination COLLATE NOCASE""")]
+    return {"files": rows}
 
 
 @app.get("/api/health/index-status")

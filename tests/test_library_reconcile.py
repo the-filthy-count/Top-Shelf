@@ -68,8 +68,7 @@ class ReconcileTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             lr.refresh(self.db, self.row(), self.old, broken, self.probe)
         self.assertEqual(self.row()['media_error'], 'Invalid NAL unit')
-        lr._decode_failures.clear()
-        self.assertTrue(lr.refresh(self.db, self.row(), self.old, lambda p: 'fixed', self.probe))
+        self.assertTrue(lr.refresh(self.db, self.row(), self.old, lambda p: 'fixed', self.probe, force=True))
         self.assertIsNone(self.row()['media_error'])
 
     def test_filing_reuses_verified_hash(self):
@@ -89,7 +88,8 @@ class ReconcileTests(unittest.TestCase):
         self.assertEqual(self.row()['phash_2'], 'new-hash')
 
     def test_failed_hash_is_not_marked_complete(self):
-        self.assertFalse(lr.refresh(self.db, self.row(), self.old, lambda p: None, self.probe))
+        with self.assertRaises(lr.RecordedMediaFailure):
+            lr.refresh(self.db, self.row(), self.old, lambda p: None, self.probe)
         self.assertTrue(lr.needs_hash(self.row(), self.old))
 
     def test_changed_file_gets_new_hash_but_keeps_original(self):

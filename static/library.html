@@ -186,29 +186,6 @@
     border-color: rgba(var(--brand-purple-rgb),0.65);
     box-shadow: inset 0 0 0 1px rgba(var(--brand-purple-rgb),0.35), 0 8px 28px rgba(0,0,0,0.35);
   }
-  /* Version tile — the only tile on the stats bar that uses the
-   * *secondary* brand colour (--brand-accent-rgb) instead of the
-   * default purple. Gives the About/Version tile a distinctive tint
-   * so it reads as a meta/app tile rather than a library-content one. */
-  .stat-card.stat-version {
-    border-color: rgba(var(--brand-accent-rgb), 0.55);
-    background: linear-gradient(145deg, rgba(var(--brand-accent-rgb), 0.10) 0%, rgba(var(--panel-lo-rgb), 0.75) 100%);
-  }
-  .stat-card.stat-version:hover {
-    border-color: rgba(var(--brand-accent-rgb), 0.75);
-    outline: 1px solid rgba(var(--brand-accent-rgb), 0.35);
-  }
-  .stat-card.stat-version .stat-value {
-    /* Version tile now uses Skyfont like the rest; color comes from
-     * --skyfont-color so it matches the other counter tiles. */
-    color: var(--skyfont-color, #ffffff);
-  }
-  .stat-card.stat-version .stat-label {
-    /* Labels across every stat-card use the cream --text colour for a
-     * uniform read — the red override this replaced made Version feel
-     * like an alert instead of a neutral meta tile. */
-    color: var(--text);
-  }
   .stat-value-shell {
     width: 100%;
     min-width: 0;
@@ -2565,9 +2542,9 @@
   </div>
 
   <div class="stats-bar" id="statsBar" role="tablist" aria-label="Library issue categories">
-    <button type="button" class="stat-card stat-version" data-metric="version" aria-selected="false" onclick="openAboutModal()">
-      <span class="stat-value-shell"><span class="stat-value sky-counter" id="statVersion">     —</span></span>
-      <span class="stat-label">Version</span>
+    <button type="button" class="stat-card stat-errors" data-metric="media_errors" aria-selected="false">
+      <span class="stat-value-shell"><span class="stat-value sky-counter" id="statMediaErrors">     —</span></span>
+      <span class="stat-label">Errors</span>
     </button>
     <button type="button" class="stat-card stat-total" data-metric="total_videos" aria-selected="false">
       <span class="stat-value-shell"><span class="stat-value sky-counter" id="statTotal">     -</span></span>

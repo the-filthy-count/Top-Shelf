@@ -9,7 +9,6 @@ _run_lock = Lock()
 _observed = {}
 _pending = {}
 _errors = {}
-_decode_failures = {}
 SCAN_BATCH = 500
 
 def signature(path):
@@ -69,32 +68,61 @@ def saved_media_probe(media, expected_signature, path, probe):
     return probe({**media, 'media_mtime': path.stat().st_mtime}, path)
 
 
-def refresh(db, row, path, compute, probe, *, known_hash=None, known_signature=None, known_media=None):
+class UnchangedFailedFile(ValueError):
+    """A recorded failure needs changed bytes or an explicit retry."""
+
+
+class RecordedMediaFailure(RuntimeError):
+    """Decode or probe error saved with the attempted file signature."""
+
+
+def _failure_table(db):
+    with db.get_conn() as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS library_reconcile_failures (
+            row_id INTEGER PRIMARY KEY, path TEXT NOT NULL, size INTEGER NOT NULL,
+            mtime_ns INTEGER NOT NULL)""")
+        conn.execute("""CREATE TRIGGER IF NOT EXISTS library_reconcile_failure_delete
+            AFTER DELETE ON library_files BEGIN
+            DELETE FROM library_reconcile_failures WHERE row_id=OLD.id; END""")
+
+
+def failed_unchanged(db, row, path, before):
+    _failure_table(db)
+    with db.get_conn() as conn:
+        failed = conn.execute('SELECT path,size,mtime_ns FROM library_reconcile_failures WHERE row_id=?',
+                              (row['id'],)).fetchone()
+        # Existing errors predate signature tracking. Park them once on upgrade;
+        # do not incur another failing decode just to establish a baseline.
+        if failed is None and row.get('media_error'):
+            conn.execute('INSERT INTO library_reconcile_failures VALUES(?,?,?,?)',
+                         (row['id'], str(path), *before))
+            return True
+    return bool(failed and tuple(failed) == (str(path), *before))
+
+
+def refresh(db, row, path, compute, probe, *, known_hash=None, known_signature=None, known_media=None, force=False):
     """Publish only results for a file unchanged throughout hashing/probing."""
     path = Path(path)
     before = signature(path)
-    key = str(path)
-    with _lock:
-        failed = _decode_failures.get(key)
-    if failed and failed[0] == before and monotonic() < failed[1]:
-        raise ValueError("Fingerprint decode previously failed; retry deferred for up to one hour")
+    _failure_table(db)
+    if not force and failed_unchanged(db, row, path, before):
+        raise UnchangedFailedFile('Fingerprint failed previously; change the file or retry manually')
     try:
         h = known_hash if known_hash and known_signature == before else compute(path)
+        if not h:
+            raise ValueError('Fingerprint returned no result')
+        fields = saved_media_probe(known_media, known_signature, path, probe) if known_media else probe({}, path)
+        if fields is None:
+            raise ValueError('Media probe returned no result')
     except Exception as exc:
         with db.get_conn() as conn:
             conn.execute("UPDATE library_files SET media_error=? WHERE id=? AND destination=?",
                          (str(exc)[:1000], row["id"], row["destination"]))
-        with _lock:
-            if len(_decode_failures) >= 1000:
-                _decode_failures.pop(next(iter(_decode_failures)))
-            _decode_failures[key] = (before, monotonic() + 3600)
-        raise
-    with _lock:
-        _decode_failures.pop(key, None)
-    if not h:
-        return False
-    fields = saved_media_probe(known_media, known_signature, path, probe) if known_media else probe({}, path)
-    if fields is None or signature(path) != before:
+            conn.execute("""INSERT INTO library_reconcile_failures VALUES(?,?,?,?)
+                ON CONFLICT(row_id) DO UPDATE SET path=excluded.path,size=excluded.size,mtime_ns=excluded.mtime_ns""",
+                (row['id'], str(path), *before))
+        raise RecordedMediaFailure(str(exc)) from exc
+    if signature(path) != before:
         return False
     mt, created, codec, width, height = fields
     with db.get_conn() as conn:
@@ -109,6 +137,7 @@ def refresh(db, row, path, compute, probe, *, known_hash=None, known_signature=N
                      "media_mtime=?, file_created_iso=?, media_codec=?, media_width=?, media_height=?, "
                      "is_removed=0, removed_at=NULL, media_error=NULL, updated_at=? WHERE id=?",
                      (str(path), path.name, path.stem, h, *before, mt, created, codec, width, height, db._iso_now(), row["id"]))
+        conn.execute('DELETE FROM library_reconcile_failures WHERE row_id=?', (row['id'],))
         # Preserve links back to the original pipeline records.
         conn.execute("UPDATE processed_files SET destination=?, destination_base=?, destination_ext=? WHERE destination=?",
                      (str(path), str(path.with_suffix("")), path.suffix.lower().lstrip("."), row["destination"]))
@@ -123,6 +152,7 @@ def reconcile(db, compute, probe, extensions, emit):
         return
     try:
         install(db)
+        _failure_table(db)
         if _observed:
             with db.get_conn() as conn:
                 live = {r[0] for r in conn.execute(
@@ -151,7 +181,11 @@ def reconcile(db, compute, probe, extensions, emit):
                         defer(db, row, 3600)
                         continue
                     sig = (str(path), *signature(path))
-                    if not needs_hash(row, path) and str(path) == row["destination"]:
+                    if not explicit and failed_unchanged(db, row, path, sig[1:]):
+                        acknowledge(db, row)
+                        _observed.pop(rid, None)
+                        continue
+                    if not row.get("media_error") and not needs_hash(row, path) and str(path) == row["destination"]:
                         _observed.pop(rid, None)
                         acknowledge(db, row)
                         continue
@@ -168,13 +202,20 @@ def reconcile(db, compute, probe, extensions, emit):
                     if now - old[1] < 60:
                         continue
                     attempted += 1
-                    if refresh(db, row, path, compute, probe):
+                    if refresh(db, row, path, compute, probe, force=bool(explicit)):
                         acknowledge(db, row)
                         _observed.pop(rid, None)
                         _errors.pop(rid, None)
                         emit(f"Library fingerprint updated: {path.name}")
                     else:
                         _observed.pop(rid, None)
+            except UnchangedFailedFile:
+                acknowledge(db, row)
+                _observed.pop(rid, None)
+            except RecordedMediaFailure as exc:
+                acknowledge(db, row)
+                _observed.pop(rid, None)
+                emit(f"Library reconciliation requires manual retry or a changed file: {exc}")
             except Exception as exc:
                 if len(_errors) >= 1000:
                     _errors.pop(next(iter(_errors)))
