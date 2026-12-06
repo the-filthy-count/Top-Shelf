@@ -30346,7 +30346,9 @@ def _normalize_vice_tag_row(t: dict) -> dict | None:
     if stashdb_id:  row_tag["stashdb_id"]  = stashdb_id
     if fansdb_id:   row_tag["fansdb_id"]   = fansdb_id
     if javstash_id: row_tag["javstash_id"] = javstash_id
-    stash_id = _stash_uuid_for_saved_vice_tag(row_tag) or ""
+    # Reading/normalizing saved tags must never perform provider lookups.
+    # Explicit monitored-tag resolution handles missing IDs separately.
+    stash_id = stashdb_id if _is_stashdb_tag_uuid(stashdb_id) else ""
     if stash_id:
         row_tag["id"] = stash_id
     elif tpdb_id:

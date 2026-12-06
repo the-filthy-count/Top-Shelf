@@ -5072,6 +5072,10 @@ def _library_guess_from_release_name(
             studio_index, performer_index = _build_library_match_indexes()
     except Exception:
         return empty
+    # Batch callers reuse a compiled candidate index. Its delegate receives
+    # ordinary lists, so the original ambiguity/overlap rules still run below.
+    if getattr(performer_index, 'studios', None) is studio_index and hasattr(performer_index, 'lookup'):
+        return performer_index.lookup(release_name or '')
     studio = None
     best_studio_len = 0
     for slug_key, display in studio_index:
@@ -5290,7 +5294,9 @@ def _build_library_match_indexes() -> tuple[list[tuple[str, str]], list[tuple[tu
             key=lambda x: (-len(x[0]), x[3], -sum(len(t) for t in x[0])),
         )
     ]
-    return studio_idx, perf_idx
+    from app.core.release_match_index import PerformerIndex
+    return studio_idx, PerformerIndex(studio_idx, perf_idx, _tokenize_for_match,
+                                      _normalize_release_for_match, _library_guess_from_release_name)
 
 
 def _normalize_release_for_match(name: str) -> str:
