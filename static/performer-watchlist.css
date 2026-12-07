@@ -170,3 +170,5 @@ a.watch-db:hover {background:rgba(var(--brand-accent-rgb),.18);}
 .watch-bulk {display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 4px;}
 .watch-state--error {color:#ff8585;}
 .watch-identity > input[type=checkbox] {flex:none;width:18px;height:18px;}
+
+.watch-name-search {flex:1 1 220px;min-width:160px;max-width:360px;}

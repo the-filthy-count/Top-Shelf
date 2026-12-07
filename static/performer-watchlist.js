@@ -10,15 +10,28 @@
   }
   const selected = new Set();
   let loading = false, loadError = false;
-  let items = [], timer, mounted = false, listFilter = '', databaseFilter = '';
+  let items = [], timer, mounted = false, listFilter = '', databaseFilter = '', nameSearch = '';
   const reviewCandidates = row => row.candidates.filter(hit => !['Coomer', 'IAFD', 'Babepedia'].includes(hit.source));
   const canReview = row => reviewCandidates(row).length > 0 || row.candidates.some(hit => hit.source === 'Coomer');
+  const savedProfiles = row => [row.confirmed, row.library_profile, ...Object.values(row.linked_profiles || {})].filter(Boolean);
+  const hasDatabaseLink = row => savedProfiles(row).some(hit =>
+    ['TPDB', 'StashDB', 'FansDB', 'JAVStash', 'IAFD'].includes(hit.source) && (hit.id || hit.url));
+  const searchKey = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  function matchesNameSearch(row) {
+    const query = searchKey(nameSearch);
+    if (!query) return true;
+    const names = [row.name, ...(row.aliases || [])];
+    savedProfiles(row).forEach(hit => names.push(hit.name, ...(Array.isArray(hit.aliases) ? hit.aliases : [])));
+    return names.some(name => searchKey(name).includes(query));
+  }
   function visibleRow(row) {
     const matches = reviewCandidates(row);
-    return (!databaseFilter || matches.some(hit => hit.source === databaseFilter)) &&
+    return matchesNameSearch(row) &&
+      (!databaseFilter || [...row.candidates, ...savedProfiles(row)].some(hit => hit.source === databaseFilter)) &&
       (!listFilter || (listFilter === 'review' && !row.confirmed && matches.length > 0) ||
        (listFilter === 'confirmed' && !!row.confirmed) ||
        (listFilter === 'library' && !!row.in_library) ||
+       (listFilter === 'no-links' && !hasDatabaseLink(row)) ||
        (listFilter === 'unmatched' && status(row) === 'No matches') ||
        (listFilter === 'failed' && status(row) === 'Search failed') ||
        (listFilter === 'searching' && status(row) === 'Searching'));
@@ -249,9 +262,11 @@
   function mount() {
     if(!mounted){
       mounted=true;
-      host().innerHTML=`<div class="watch-sticky"><div class="watch-tools"><div class="watch-list-filters" role="group" aria-label="Filter watchlist"><div class="watch-status-toggle" role="radiogroup" aria-label="Watchlist status">${[['','fa-list','All entries'],['review','fa-user-check','Needs review'],['confirmed','fa-circle-check','Confirmed matches'],['unmatched','fa-user-slash','No matches'],['library','','In Top-Shelf library'],['failed','fa-triangle-exclamation','Search failed'],['searching','fa-clock','Searching']].map(([value,icon,label])=>`<label title="${label}"><input type="radio" name="watchlist-status" data-list-filter value="${value}" aria-label="${label}" ${value === listFilter ? 'checked' : ''}><span>${value === 'library' ? '<img src="/static/img/favicon.ico" alt="" aria-hidden="true">' : `<i class="fa-solid ${icon}" aria-hidden="true"></i>`}</span></label>`).join('')}</div>${Object.entries(sourceLogos).filter(([source])=>!['Coomer','Babepedia'].includes(source)).map(([source,logo])=>`<button type="button" data-db-filter="${source}" title="Matches on ${source}" aria-label="Matches on ${source}" aria-pressed="false"><img src="/static/logos/${logo}.webp" alt=""></button>`).join('')}</div><button data-add title="Add performer" aria-label="Add performer"><i class="fa-solid fa-plus" aria-hidden="true"></i></button><span class="watch-status" role="status"></span><button data-all title="Check all" aria-label="Check all"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div><div class="watch-bulk"><button data-select-visible>Select visible</button><button data-clear-selection>Clear selection</button><span data-selected></span><button data-bulk="check">Check</button><button data-bulk="monitor">Monitor</button><button data-bulk="unmonitor">Stop monitoring</button><button data-bulk="remove">Remove</button></div></div><div class="watch-list"></div>`;
+      host().innerHTML=`<div class="watch-sticky"><div class="watch-tools"><div class="watch-list-filters" role="group" aria-label="Filter watchlist"><div class="watch-status-toggle" role="radiogroup" aria-label="Watchlist status">${[['','fa-list','All entries'],['review','fa-user-check','Needs review'],['confirmed','fa-circle-check','Confirmed matches'],['unmatched','fa-user-slash','No matches'],['library','','In Top-Shelf library'],['no-links','fa-link-slash','No database links'],['failed','fa-triangle-exclamation','Search failed'],['searching','fa-clock','Searching']].map(([value,icon,label])=>`<label title="${label}"><input type="radio" name="watchlist-status" data-list-filter value="${value}" aria-label="${label}" ${value === listFilter ? 'checked' : ''}><span>${value === 'library' ? '<img src="/static/img/favicon.ico" alt="" aria-hidden="true">' : `<i class="fa-solid ${icon}" aria-hidden="true"></i>`}</span></label>`).join('')}</div>${Object.entries(sourceLogos).filter(([source])=>source !== 'Babepedia').map(([source,logo])=>`<button type="button" data-db-filter="${source}" title="Matches on ${source}" aria-label="Matches on ${source}" aria-pressed="false"><img src="/static/logos/${logo}.webp" alt=""></button>`).join('')}</div><input type="search" class="watch-name-search" data-name-search placeholder="Search names or aliases…" aria-label="Search watchlist names or aliases"><button data-add title="Add performer" aria-label="Add performer"><i class="fa-solid fa-plus" aria-hidden="true"></i></button><span class="watch-status" role="status"></span><button data-all title="Check all" aria-label="Check all"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div><div class="watch-bulk"><button data-select-visible>Select visible</button><button data-clear-selection>Clear selection</button><span data-selected></span><button data-bulk="check">Check</button><button data-bulk="monitor">Monitor</button><button data-bulk="unmonitor">Stop monitoring</button><button data-bulk="remove">Remove</button></div></div><div class="watch-list"></div>`;
       host().querySelectorAll('[data-list-filter]').forEach(input => input.onchange = () => {listFilter = input.value; render();});
       host().querySelectorAll('[data-db-filter]').forEach(button => button.onclick = () => {databaseFilter = databaseFilter === button.dataset.dbFilter ? '' : button.dataset.dbFilter; render();});
+      host().querySelector('[data-name-search]').value = nameSearch;
+      host().querySelector('[data-name-search]').oninput = event => { nameSearch = event.target.value; render(); };
       host().querySelector('[data-add]').onclick=()=>openAdd();
       host().querySelector('[data-select-visible]').onclick=()=>{items.filter(visibleRow).forEach(row=>selected.add(row.id));render();};
       host().querySelector('[data-clear-selection]').onclick=()=>{selected.clear();render();};
