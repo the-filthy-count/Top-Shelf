@@ -31,7 +31,7 @@
     'performer-popup': '/static/performer-popup.js?v=20261201-filing-modes',
     'studio-popup':    '/static/studio-popup.js?v=20261201-filing-modes',
     'link-modals':     '/static/link-modals.js?v=20261122-coomer-search',
-    'poster-roles':    '/static/poster-role-picker.js?v=20261128-linked-images',
+    'poster-roles':    '/static/poster-role-picker.js?v=20261207-crop-apply',
   };
 
   /** Cache promises by URL so a second caller awaits the first load's

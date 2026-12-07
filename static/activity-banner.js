@@ -1276,6 +1276,7 @@
   function renderDatabaseStatus() {
     var host = document.getElementById('tsDatabaseStatus');
     if (!host) return;
+    var websites = { stashdb: 'https://stashdb.org/', tpdb: 'https://theporndb.net/', fansdb: 'https://fansdb.cc/', javstash: 'https://javstash.org/' };
     var elapsed = Math.max(0, (performance.now() - databaseStatusAt) / 1000);
     host.hidden = !databaseStatuses.length;
     host.innerHTML = databaseStatuses.filter(function (row) {
@@ -1298,7 +1299,7 @@
       detail = statusLabel + ' — ' + detail;
       // Labels and details originate in the credential-free status API, never provider responses.
       var title = String(row.name + ': ' + detail).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
-      return '<span class="ts-db-status__item ts-db-status__item--' + state + '" tabindex="0" role="img" aria-label="' + title + '" title="' + title + '"><img src="/static/logos/' + row.id + '.webp" alt="" aria-hidden="true">' + indicator + '</span>';
+      return '<a class="ts-db-status__item ts-db-status__item--' + state + '" href="' + websites[row.id] + '" target="_blank" rel="noopener noreferrer" aria-label="Open ' + title + ' (new tab)" title="' + title + '"><img src="/static/logos/' + row.id + '.webp" alt="" aria-hidden="true">' + indicator + '</a>';
     }).join('');
   }
 

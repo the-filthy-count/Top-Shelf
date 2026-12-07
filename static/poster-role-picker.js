@@ -263,6 +263,7 @@
   }
 
   async function openPosterRolePicker(rowId, opts) {
+    if (_cropSaving) return;
     opts = opts || {};
     if (_posterLoadController) _posterLoadController.abort();
     const controller = new AbortController();
@@ -363,6 +364,8 @@
   }
 
   function closePosterRolePicker() {
+    if (_cropSaving) return;
+    closeCropModal();
     if (_posterLoadController) _posterLoadController.abort();
     _posterLoadController = null;
     document.getElementById('posterRoleModal').classList.remove('open');
@@ -574,6 +577,10 @@
   }
 
   // ── Crop modal state ────────────────────────────────────────────
+  let _cropReady = false;
+  let _cropSaving = false;
+  let _cropRowId = null;
+  let _cropSession = 0;
   let _cropSrc = null;          // currently-displayed source image URL
   let _cropRevoke = false;      // URL.revokeObjectURL on close?
   let _cropRole = 'headshot';   // 'headshot' | 'primary' | 'secondary'
@@ -592,6 +599,11 @@
   let _cropDragTy0 = 0;
 
   function openCropModal(src, opts = {}) {
+    if (_cropSaving) return;
+    const session = ++_cropSession;
+    _cropReady = false;
+    _cropRowId = _posterRoleRowId;
+    document.getElementById('cropConfirmBtn').disabled = true;
     _cropSrc = src;
     _cropRevoke = !!opts.revokeOnClose;
     _cropRole = (opts.role === 'primary' || opts.role === 'secondary') ? opts.role : 'headshot';
@@ -610,10 +622,12 @@
     modal.classList.add('open');
     // Give the browser a paint so the viewport has a measurable width.
     requestAnimationFrame(() => {
+      if (session !== _cropSession) return;
       // Image transforms use layout pixels; screen rectangles include desktop zoom.
       _cropVpW = vp.clientWidth;
       _cropVpH = vp.clientHeight;
       img.onload = () => {
+        if (session !== _cropSession) return;
         _cropNatW = img.naturalWidth || 1;
         _cropNatH = img.naturalHeight || 1;
         // Cover-fit the viewport: short-edge of image fills the short edge
@@ -625,14 +639,23 @@
         _cropTx = (_cropVpW - dw) / 2;
         _cropTy = (_cropVpH - dh) / 2;
         _applyCropTransform();
+        _cropReady = _cropVpW > 0 && _cropVpH > 0 && img.naturalWidth > 0;
+        document.getElementById('cropConfirmBtn').disabled = !_cropReady;
       };
-      img.onerror = () => { window.toast('Could not load image. Try a different URL.'); closeCropModal(); };
+      img.onerror = () => {
+        if (session !== _cropSession) return;
+        if (typeof window.toast === 'function') window.toast('Could not load image. Try a different URL.', { kind: 'error' });
+        closeCropModal();
+      };
       img.referrerPolicy = 'no-referrer';
       img.src = src;
     });
   }
 
   function closeCropModal() {
+    if (_cropSaving) return;
+    ++_cropSession;
+    _cropReady = false;
     document.getElementById('cropModal').classList.remove('open');
     if (_cropRevoke && _cropSrc) {
       try { URL.revokeObjectURL(_cropSrc); } catch (_) {}
@@ -732,21 +755,20 @@
   }
 
   async function confirmCrop() {
-    // Diagnostic — the previous silent guard hid why Apply was a no-op.
-    // Log entry unconditionally so we can tell whether the click is
-    // reaching this function at all.
-    try { console.log('[crop] confirmCrop entered', { _cropSrc: !!_cropSrc, _posterRoleRowId }); } catch (_) {}
-    if (!_cropSrc) {
-      if (typeof window.toast === 'function') window.toast('Apply failed: no image loaded in the crop modal.');
+    if (_cropSaving) return;
+    if (!_cropReady || !_cropSrc || !_cropRowId) {
+      if (typeof window.toast === 'function') window.toast('Wait for the image to load, or reopen the crop dialog.', { kind: 'error' });
       return;
     }
-    if (!_posterRoleRowId) {
-      if (typeof window.toast === 'function') window.toast('Apply failed: target performer was cleared — reopen Manage Posters and try again.');
-      return;
-    }
+    const rowId = _cropRowId;
+    const role = _cropRole;
+    const src = _cropSrc;
     const btn = document.getElementById('cropConfirmBtn');
+    const label = btn.innerHTML;
+    _cropSaving = true;
     btn.disabled = true;
-    showMsg('Cropping…');
+    btn.setAttribute('aria-busy', 'true');
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" aria-hidden="true"></i> Applying…';
     try {
       // Compute the visible region in the original image's natural pixel
       // coordinates — the server redoes the crop with PIL so we don't
@@ -760,7 +782,7 @@
       const sh = Math.max(1, Math.round(_cropVpH / finalScale));
 
       const form = new FormData();
-      form.append('row_id', String(_posterRoleRowId));
+      form.append('row_id', String(rowId));
       form.append('crop_x', String(sx));
       form.append('crop_y', String(sy));
       form.append('crop_w', String(sw));
@@ -771,33 +793,32 @@
       // local-upload blob URLs, our own /api/... local-library URLs —
       // is same-origin so we can fetch it client-side and pipe the raw
       // bytes as a File, which skips any backend URL-resolving logic.
-      if (/^https?:\/\//i.test(_cropSrc)) {
-        form.append('image_url', _cropSrc);
+      const sourceUrl = new URL(src, window.location.href);
+      const remote = /^https?:$/.test(sourceUrl.protocol) && sourceUrl.origin !== window.location.origin;
+      if (remote) {
+        form.append('image_url', sourceUrl.href);
       } else {
-        const r0 = await fetch(_cropSrc, { credentials: 'same-origin' });
+        const r0 = await fetch(src, { credentials: 'same-origin' });
         if (!r0.ok) throw new Error('Could not fetch source image (' + r0.status + ')');
         const blob = await r0.blob();
         const ext = (blob.type || '').split('/')[1] || 'jpg';
         form.append('file', blob, 'source.' + ext);
       }
 
-      const endpoint = _cropRole === 'headshot'
+      const endpoint = role === 'headshot'
         ? '/api/performers/set-headshot-cropped'
         : '/api/performers/set-poster-role-cropped';
-      if (_cropRole !== 'headshot') form.append('role', _cropRole);
-      try { console.log('[crop] POST', endpoint, { row_id: _posterRoleRowId, role: _cropRole, sx, sy, sw, sh, is_url: /^https?:\/\//i.test(_cropSrc) }); } catch (_) {}
+      if (role !== 'headshot') form.append('role', role);
       const r = await fetch(endpoint, {
         method: 'POST',
         credentials: 'same-origin',
         body: form,
       });
       const d = await r.json().catch(() => ({}));
-      try { console.log('[crop] response', { status: r.status, ok: r.ok, body: d }); } catch (_) {}
-      if (!r.ok) throw new Error(d.error || 'Crop failed');
+      if (!r.ok) throw new Error(d.error || (typeof d.detail === 'string' ? d.detail : '') || `Crop failed (HTTP ${r.status})`);
 
       // Close the modal as soon as the save returns OK.
-      const rowId = _posterRoleRowId;
-      const role = _cropRole;
+      _cropSaving = false;
       closeCropModal();
       const roleLabel = role === 'headshot' ? 'Headshot' : role === 'primary' ? 'Primary poster' : 'Secondary poster';
       showMsg(roleLabel + ' updated');
@@ -836,10 +857,13 @@
       }
     } catch (e) {
       try { console.error('[crop] error in confirmCrop', e); } catch (_) {}
-      if (typeof window.toast === 'function') window.toast(e.message || 'Crop failed');
+      if (typeof window.toast === 'function') window.toast(e.message || 'Crop failed', { kind: 'error' });
       else alert('Crop failed: ' + (e.message || e));
     } finally {
-      btn.disabled = false;
+      _cropSaving = false;
+      btn.innerHTML = label;
+      btn.removeAttribute('aria-busy');
+      btn.disabled = !_cropReady;
     }
   }
   window.openPosterRolePicker = openPosterRolePicker;
