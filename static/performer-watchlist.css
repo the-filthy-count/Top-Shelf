@@ -171,4 +171,17 @@ a.watch-db:hover {background:rgba(var(--brand-accent-rgb),.18);}
 .watch-state--error {color:#ff8585;}
 .watch-identity > input[type=checkbox] {flex:none;width:18px;height:18px;}
 
-.watch-name-search {flex:1 1 220px;min-width:160px;max-width:360px;}
+/* Equal side columns keep Add centred regardless of filter/search widths. */
+.watch-sticky .watch-tools {display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:center;}
+.watch-tools > .watch-list-filters {min-width:0;}
+.watch-tools > [data-add] {justify-self:center;}
+.watch-tools-right {display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0;flex-wrap:wrap;}
+.watch-tools-right .watch-status {white-space:nowrap;}
+.watch-tools-right > button {flex:none;}
+.watch-tools-right .watch-name-search {flex:1 1 180px;min-width:0;max-width:360px;width:100%;height:var(--control-height,44px);box-sizing:border-box;padding:0 14px;border:1px solid var(--control-border,var(--border));border-radius:var(--control-radius,12px);background:var(--control-surface,var(--raised));color:var(--text);font:inherit;}
+.watch-name-search:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+@media(max-width:900px){
+  .watch-tools > [data-add] {grid-column:2;grid-row:1;}
+  .watch-tools > .watch-list-filters {grid-column:1/-1;grid-row:2;}
+  .watch-tools-right {grid-column:1/-1;grid-row:3;}
+}
