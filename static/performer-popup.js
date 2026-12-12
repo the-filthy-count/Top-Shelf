@@ -2045,7 +2045,7 @@
           if (rowId && first && !force && (!result.updated_at || Date.now() / 1000 - result.updated_at > 7 * 86400) && !result.loading) { method = 'POST'; first = false; continue; }
           first = false; method = 'GET';
           if (!el.isConnected) break;
-          renderFilmography(list, {filmography: result.films || [], identity: data.identity});
+          renderFilmography(list, {filmography: result.films || [], identity: data.identity, bio: data.bio});
           status.textContent = (result.loading ? 'Fetching filmography… ' : '') + (result.films || []).length + (result.preview ? ' recent scenes' : ' scenes');
           status.title = (result.sources || []).filter(s => s.state !== 'Not linked' && s.state !== 'API key missing').map(s => s.source + ': ' + s.state).join('\n');
           const failures = (result.sources || []).filter(s => s.state.includes('failed'));
@@ -2067,6 +2067,14 @@
     await fetchFilms();
   }
 
+  function filmographyAge(year, birthdate) {
+    // A year groups multiple release dates: show the age reached that year.
+    const birth = /^(\d{4})(?:-\d{2}-\d{2})?$/.exec(String(birthdate || '').trim());
+    if (!birth || !/^\d{4}$/.test(year)) return null;
+    const age = Number(year) - Number(birth[1]);
+    return Number(birth[1]) >= 1800 && age >= 0 && age <= 120 ? age : null;
+  }
+
   function renderFilmography(el, data) {
     const films = data.filmography || [];
     if (!films.length) {
@@ -2082,7 +2090,9 @@
       const y = (f.year || '').toString().trim();
       const yLabel = y || 'Year unknown';
       if (yLabel !== curYear) {
-        parts.push(`<div class="pp-films-year">${ESC(yLabel)}</div>`);
+        const age = filmographyAge(y, data.bio?.birthdate);
+        const ageLabel = age === null ? '' : ` <span class="pp-films-age" title="Age reached in ${ESC(y)}">· Age ${age}</span>`;
+        parts.push(`<div class="pp-films-year">${ESC(yLabel)}${ageLabel}</div>`);
         curYear = yLabel;
       }
       const studio = (f.studio || '').toString().trim();

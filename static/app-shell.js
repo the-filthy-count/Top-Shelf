@@ -815,6 +815,12 @@
         after
       );
     }).join("");
+    if (!document.getElementById('tsVhsAccent')) {
+      const accent = document.createElement('div');
+      accent.id = 'tsVhsAccent';
+      accent.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(accent);
+    }
     sidebar.innerHTML =
       '<button type="button" id="tsSidebarClose" aria-label="Close navigation"><i class="fa-solid fa-xmark" aria-hidden="true"></i><span>Close</span></button>' +
       '<a href="/" class="ts-sidebar__brand" title="Home">' +

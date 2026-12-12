@@ -28,7 +28,7 @@
 
   /** Per-popup script lists. link-modals.js is shared by both. */
   var SCRIPTS = {
-    'performer-popup': '/static/performer-popup.js?v=20261201-filing-modes',
+    'performer-popup': '/static/performer-popup.js?v=20261211-filmography-age',
     'studio-popup':    '/static/studio-popup.js?v=20261201-filing-modes',
     'link-modals':     '/static/link-modals.js?v=20261122-coomer-search',
     'poster-roles':    '/static/poster-role-picker.js?v=20261207-crop-apply',

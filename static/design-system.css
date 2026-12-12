@@ -620,3 +620,49 @@ html[data-theme] body .fav-cell.watch-search-prompt:focus-visible {
   outline-offset: -2px !important;
 }
 }
+
+
+@layer canonical-controls {
+/* VHS cassette accents: hard colour bands, with status colours kept separate. */
+:root {
+  --vhs-yellow: #ffb900;
+  --vhs-orange: #fa742c;
+  --vhs-red: #e9274b;
+  --vhs-crimson: #b91f45;
+  --vhs-plum: #702163;
+  --vhs-stripes: linear-gradient(90deg,
+    var(--vhs-yellow) 0% 20%, var(--vhs-orange) 20% 40%,
+    var(--vhs-red) 40% 60%, var(--vhs-crimson) 60% 80%, var(--vhs-plum) 80% 100%);
+}
+#tsVhsAccent {
+  position: fixed; inset: 0 0 auto; height: 4px; z-index: 100;
+  background: var(--vhs-stripes); pointer-events: none;
+}
+html[data-theme] body .ts-sidebar__item.is-active {
+  background: color-mix(in srgb, var(--vhs-plum) 42%, var(--ts-sidebar-bg)) !important;
+  border-left-color: var(--vhs-orange) !important;
+  color: #f4e9da;
+}
+html[data-theme] body :is(.mode-seg-btn.active, .mode-seg-btn.is-active,
+  .home-section-mode-btn.active, .home-section-mode-btn.is-active,
+  .ts-seg button.active, .ts-seg button.is-active, .ts-seg button[aria-pressed="true"],
+  .ts-header-nav-seg .active-nav) {
+  background-image: var(--vhs-stripes) !important;
+  background-size: 100% 3px !important;
+  background-position: left bottom !important;
+  background-repeat: no-repeat !important;
+  background-color: color-mix(in srgb, var(--vhs-plum) 24%, var(--control-surface)) !important;
+  box-shadow: none !important;
+}
+.ts-sidebar__version {position: relative; isolation: isolate; overflow: hidden;}
+.ts-sidebar__version::after {
+  content: ''; position: absolute; right: 12px; top: 4px; bottom: 4px;
+  width: 42px; background: var(--vhs-stripes); transform: skewX(-24deg);
+  opacity: .85; pointer-events: none; z-index: -1;
+}
+html[data-theme] body :is(.fav-cell.is-selected, .fav-cell.selected,
+  .fav-imgpick-tile.is-selected, .pp-gallery-tile.is-selected) {
+  border-color: var(--vhs-orange) !important;
+  box-shadow: 0 2px 0 var(--vhs-red), 0 4px 0 var(--vhs-plum) !important;
+}
+}
