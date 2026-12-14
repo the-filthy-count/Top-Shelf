@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('static/queue.js','utf8');
+const start=source.indexOf('  function _qsMatchesSearchCast('),end=source.indexOf('  function matchEvidence(',start);
+const ctx={_qsPhashComparison:row=>({state:row.hashState||'unknown'})};vm.createContext(ctx);vm.runInContext(source.slice(start,end),ctx);
+const matches=ctx._qsMatchesSearchCast;
+assert.equal(matches({performers:'Alice, Beth'},'Alice, Beth'),true);
+assert.equal(matches({performers:'Alice'},'Alice, Beth'),false);
+assert.equal(matches({performers:'Alice Smith'},'Alice'),false);
+assert.equal(matches({performers:'Other',hashState:'exact'},'Alice, Beth'),true);
+assert.equal(matches({performers:'Other',hashState:'close'},'Alice'),false);
+assert.equal(matches({_raw:{performers:[{performer:{name:'Alice',aliases:['Alias A']}},{name:'Beth'}]}},'Alias A, Beth'),true);
+assert.equal(matches({performers:'Other'},''),true);
+assert.equal(matches({_stored:true,performers:'Other'},'Alice'),false);
+console.log('Manual search cast/fingerprint filtering passed');

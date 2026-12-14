@@ -1,0 +1,14 @@
+fastapi
+uvicorn[standard]
+numpy
+Pillow
+requests
+python-multipart
+APScheduler
+watchdog
+bcrypt
+curl_cffi
+lxml
+httpx
+
+wordninja==2.0.0

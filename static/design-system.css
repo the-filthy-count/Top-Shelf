@@ -1,0 +1,1293 @@
+@layer canonical-controls {
+/* Canonical component skin, loaded after page and mobile styles.
+ * Page CSS owns layout; this file owns control appearance and states.
+ * Text sizes live in app-shell.css. Content tiles retain their imagery. */
+:root {
+  --control-radius: 12px;
+  --control-height: 40px;
+  --control-surface: var(--ts-sidebar-bg);
+  --control-border: rgba(128, 132, 136, 0.28);
+  --control-hover: linear-gradient(to bottom, rgba(var(--bg-rgb), 0.98), rgba(var(--bg-rgb), 0.82));
+  --control-primary: var(--control-hover);
+  --control-danger: color-mix(in srgb, var(--red) 14%, var(--raised));
+}
+html[data-theme] body :is(button, a.btn, a.btn-primary, a.btn-secondary, a.btn-icon, a.pp-profile-pill, a.home-movie-popup__btn, a.movie-btn-action, a.wanted-action-btn, a.fav-ov-ext-btn):not(:where(
+  .fav-cell, .scene-card, .movie-card, .studio-logo-pick-tile, .pp-member-tile, .pp-gallery-tile, .pp-photo-thumb,
+  .lib-entity-menu-item, .pp-alias-chip, .ts-prowlarr-filter-pill--img,
+  .qfs-thumb, .stat-card, .emb-summary-card, .theme-card, .theme-swatch,
+  [role="switch"], .toggle-switch, .ts-sidebar-backdrop, .settings-nav-item,
+  .ts-seg button, .home-section-mode-btn, .home-disc-src-chip, .fav-filter-ibtn
+)) {
+  --ui-control: 1;
+  background: var(--button-surface, var(--control-surface)) !important;
+  color: var(--button-ink, #f4f4f4) !important;
+  border: 1px solid var(--button-border, var(--accent)) !important;
+  border-radius: var(--control-radius) !important;
+  box-shadow: inset 0 1px 0 #ffffff06 !important;
+  text-shadow: none !important;
+  font-size: var(--text-body) !important;
+  line-height: 1.25;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+/* Matching segmented and filter controls share the action-button outline. */
+html[data-theme] body :is(
+  .ts-seg button, .home-section-mode-btn, .home-disc-src-chip, .fav-filter-ibtn
+) {
+  border-color: var(--accent) !important;
+}
+/* Alphabet filters use navigation styling rather than individual buttons. */
+html[data-theme] body button.fav-alpha-btn {
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--dim) !important;
+  transform: none !important;
+}
+html[data-theme] body button.fav-alpha-btn:hover {
+  background: var(--control-hover) !important;
+  color: var(--text) !important;
+}
+html[data-theme] body button.fav-alpha-btn.is-active {
+  background: var(--control-primary) !important;
+  border-bottom-color: var(--accent) !important;
+  color: var(--text) !important;
+}
+/* Settings categories are navigation rows, not raised action buttons. */
+html[data-theme] body button.settings-nav-item {
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  transform: none !important;
+}
+/* Image actions stay transparent, including hover and selected states. */
+html[data-theme] body :is(button, a, span, div, img):is(
+  .fav-card-heart, .fav-card-lock, .fav-card-icon-btn, .fav-cell-menu,
+  .fav-overlay-x, .fav-overlay-lock, .fav-overlay-heart, .spotlight-exclude-btn,
+  .spotlight-score-badge, .rss-tile-fav-heart,
+  .scene-studio-logo, .rss-tile-studio-logo
+) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 0 !important;
+}
+/* Match the lock glyph to the favourite artwork, not the body text size. */
+html[data-theme] body button:is(.fav-card-lock, .fav-overlay-lock) {
+  font-size: 32px !important;
+  line-height: 1;
+}
+html[data-theme] body button:is(.fav-card-lock, .fav-overlay-lock) > i {
+  font-size: inherit !important;
+}
+/* Logout belongs to the sidebar navigation, without a button outline. */
+html[data-theme] body button.ts-sidebar__item[data-ts-sidebar-logout] {
+  border-color: transparent !important;
+  background: transparent !important;
+}
+html[data-theme] body :is(.btn-primary, .emb-btn-accent, .ts-confirm-ok, [data-variant="primary"]) {
+  --button-surface: var(--control-primary);
+  --button-border: var(--accent);
+}
+html[data-theme] body :is(button, a.btn, a.btn-primary, a.btn-secondary, a.btn-icon, a.pp-profile-pill, a.home-movie-popup__btn, a.movie-btn-action, a.wanted-action-btn, a.fav-ov-ext-btn):hover:not(:disabled):not([aria-disabled="true"]) {
+  --button-surface: var(--control-hover);
+  --button-border: var(--vhs-orange);
+}
+html[data-theme] body :is(button, a.btn-secondary):is(
+  .active, .is-active, .is-active-tab, .is-added, .selected, .is-selected, .is-on, .active-nav,
+  [aria-pressed="true"], [aria-selected="true"], [aria-checked="true"]
+) {
+  --button-surface: var(--control-primary);
+  --button-border: var(--accent);
+}
+html[data-theme] body :is(
+  .btn-danger, .btn-icon-danger, .is-danger, [data-variant="danger"],
+  .qi-delete-btn, .btn-dup-row-delete, .btn-dup-rank-remove,
+  .emb-action-btn--danger, .emb-pill-remove, .emb-hs-remove,
+  .scene-card-blacklist-btn, .vice-card-delete, .dir-btn--danger, .fav-pill-x,
+  .history-lib-purge-btn,
+  .dl-row-remove, .perf-alias-chip-remove, .pp-member-tile-remove,
+  .pp-profile-action-btn.is-remove, .studio-popup-linked-remove,
+  .ts-tag-source-row__remove, .wanted-action-btn--danger, .btn-icon-health--danger
+) {
+  --button-surface: var(--control-danger) !important;
+  --button-border: var(--red) !important;
+  --button-ink: var(--red) !important;
+}
+html[data-theme] body :is(.btn-prowlarr-grab--sent, [data-variant="success"]) {
+  --button-surface: color-mix(in srgb, var(--green) 16%, var(--raised));
+  --button-border: var(--green);
+  --button-ink: var(--green);
+}
+/* Tri-state filters retain their meaning through semantic theme colors. */
+html[data-theme] body :is([data-filter-state="no"], [data-filter-state="locked"], [data-filter-state="missing"]) {
+  --button-surface: color-mix(in srgb, var(--amber) 14%, var(--raised));
+  --button-border: var(--amber);
+  --button-ink: var(--amber);
+}
+html[data-theme] body :is([data-filter-state="ok"], [data-filter-state="linked"], [data-filter-state="unlocked"], .btn-prowlarr-grab:not(.nzb)) {
+  --button-surface: color-mix(in srgb, var(--green) 14%, var(--raised));
+  --button-border: var(--green);
+  --button-ink: var(--green);
+}
+html[data-theme] body :is([data-filter-state="unlinked"], .btn-prowlarr-grab.nzb) {
+  --button-surface: color-mix(in srgb, var(--blue) 14%, var(--raised));
+  --button-border: var(--blue);
+  --button-ink: var(--blue);
+}
+html[data-theme] body :is(button, a.btn, a.btn-primary, a.btn-secondary, a.btn-icon, a.pp-profile-pill, a.home-movie-popup__btn, a.movie-btn-action, a.wanted-action-btn, a.fav-ov-ext-btn):is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+  filter: none !important;
+  transform: none !important;
+}
+html[data-theme] body :is(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 3px;
+}
+html[data-theme] body :is(.btn-primary, .btn-secondary):not(.ts-sidebar__item) {
+  min-height: var(--control-height) !important;
+  padding: 8px 12px;
+  gap: 8px;
+}
+html[data-theme] body :is(input, select, textarea):not(:where(
+  [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"]
+)) {
+  background: var(--control-surface) !important;
+  color: var(--text) !important;
+  border: 1px solid var(--control-border) !important;
+  border-radius: var(--control-radius) !important;
+  font-size: var(--text-section) !important;
+}
+html[data-theme] body :is(input, textarea)::placeholder { color: var(--dim); opacity: 1; }
+html[data-theme] body :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--accent); }
+@media (max-width: 900px) { :root { --control-height: 44px; } }
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme] body :is(button, a.btn-primary, a.btn-secondary) { transition: none !important; }
+}
+
+/* Token fields have one outer frame; typing happens inside that frame. */
+html[data-theme] body .qs-pill-input {
+  background: var(--control-surface);
+  border: 1px solid var(--control-border);
+  border-radius: var(--control-radius);
+  min-height: 38px !important;
+  padding: 8px 10px !important;
+}
+html[data-theme] body .qs-pill-input:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+html[data-theme] body .qs-pill-input > input {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+  min-height: 24px;
+  line-height: 1.4;
+}
+
+html[data-theme] body .home-search__input-wrap:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The enclosing search field already supplies the surface and focus chrome. */
+html[data-theme] body input.home-search__input {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+}
+
+/* Image-overlay dismissal controls need their own opaque surface. */
+html[data-theme] body button:is(.home-disc-dismiss, .scene-card-blacklist-btn) {
+  --button-surface: rgba(var(--panel-lo-rgb, 24, 26, 28), .85);
+  --button-ink: var(--text);
+  --button-border: var(--accent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+html[data-theme] body button:is(.home-disc-dismiss, .scene-card-blacklist-btn):is(:hover, :focus-visible) {
+  --button-surface: rgb(var(--panel-lo-rgb, 24, 26, 28));
+  --button-ink: var(--accent);
+}
+
+/* Download overlays share a legible white glyph and translucent tile. */
+html[data-theme] body :is(.pp-scene-prowlarr-center, .pp-pr-tile-grab, .rss-tile-grab) {
+  --button-surface: rgba(var(--panel-lo-rgb, 24, 26, 28), .85);
+  --button-ink: #fff;
+  --button-border: var(--accent);
+  background: var(--button-surface) !important;
+  color: #fff !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: var(--control-radius, 8px) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+html[data-theme] body :is(.pp-scene-prowlarr-center, .pp-pr-tile-grab, .rss-tile-grab) i {
+  color: #fff !important;
+}
+html[data-theme] body :is(.pp-scene-prowlarr-center, .pp-pr-tile-grab, .rss-tile-grab):is(:hover, :focus-visible) {
+  --button-surface: rgb(var(--panel-lo-rgb, 24, 26, 28));
+}
+
+/* Reveal image actions on interaction, not while browsing idle tiles. */
+@media (hover: hover) {
+  html[data-theme] body :is(.home-disc-dismiss, .scene-card-blacklist-btn, .pp-scene-prowlarr-center, .pp-pr-tile-grab, .rss-tile-grab) {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+  html[data-theme] body :is(.home-disc-cell, .scene-card, .movie-card, .pp-pr-tile, .rss-tile):is(:hover, :focus-within) :is(.home-disc-dismiss, .scene-card-blacklist-btn, .pp-scene-prowlarr-center, .pp-pr-tile-grab, .rss-tile-grab) {
+    opacity: 1 !important;
+  }
+  html[data-theme] body :is(.home-disc-cell, .scene-card, .movie-card, .rss-tile):is(:hover, :focus-within) :is(.home-disc-dismiss, .scene-card-blacklist-btn, .pp-scene-prowlarr-center, .rss-tile-grab) {
+    pointer-events: auto !important;
+  }
+}
+
+/* Selected favourites and locks retain semantic colours in every theme. */
+html[data-theme] body :is(.heart-on, .pp-name-action[data-action="favourite"].is-on) {
+  --button-ink: #ef4444;
+  color: #ef4444 !important;
+}
+html[data-theme] body :is(.heart-on, .pp-name-action[data-action="favourite"].is-on) :is(i, .fav-lips) {
+  color: #ef4444 !important;
+  opacity: 1;
+}
+html[data-theme] body :is(.lock-on, .is-locked, .fav-card-lock[data-locked="1"]) {
+  --button-ink: #facc15;
+  color: #facc15 !important;
+}
+html[data-theme] body :is(.lock-on, .is-locked, .fav-card-lock[data-locked="1"]) > i {
+  color: #facc15 !important;
+}
+
+@layer canonical-controls {
+/* Standalone toggles retain an outline in both states; selection is
+   conveyed by the surface/underline rather than a disappearing frame. */
+html[data-theme] body .fav-filter-ibtn {
+  border: 1px solid var(--button-border, var(--accent)) !important;
+  border-radius: var(--control-radius) !important;
+}
+html body button[aria-pressed]:focus-visible,
+html body .ts-seg button:focus-visible,
+html body .ts-seg-multi__item:has(input:focus-visible) .ts-seg-multi__face {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+}
+
+@layer canonical-controls {
+/* Shared grey segments, with plum separators and rounded outer ends. */
+html[data-theme] body :is(.ts-seg, .ts-seg-multi) {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: 14px !important;
+  padding: 0 !important; gap: 0 !important; overflow: hidden;
+}
+html[data-theme] body .ts-seg button,
+html[data-theme] body .ts-seg-multi__face {
+  background: var(--control-surface) !important; color: #f4f4f4 !important;
+  border: 0 !important; border-radius: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme] body .ts-seg button + button,
+html[data-theme] body .ts-seg-multi__item + .ts-seg-multi__item .ts-seg-multi__face {
+  border-left: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+}
+html[data-theme] body .ts-seg button:is(:hover, .active, .is-active, [aria-pressed="true"], [aria-selected="true"]),
+html[data-theme] body .ts-seg-multi__item:has(input:checked) .ts-seg-multi__face {
+  background: var(--control-hover) !important;
+  box-shadow: inset 0 -2px 0 var(--accent) !important;
+}
+}
+
+@layer canonical-controls {
+/* Counters share the buttons' grey surface, thin edge and subtle highlight. */
+html[data-theme] body .stat-card,
+html[data-theme] body .stat-card:is(:hover, :focus-within, .is-active-tab, .is-selected) {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+  box-shadow: inset 0 1px 0 #ffffff06 !important;
+}
+}
+
+@layer canonical-controls {
+/* One action-control height; compact image overlays retain their own sizing. */
+html[data-theme] body :is(.btn, .btn-primary, .btn-secondary, .btn-icon, .fav-icon-btn, .pp-profile-pill, .q-pager-btn):not(.ts-sidebar__item) {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  box-sizing: border-box;
+  align-items: center; justify-content: center;
+}
+html[data-theme] body .queue-section .header-actions > :is(button, input, select) {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  margin-block: 0 !important; box-sizing: border-box;
+}
+html[data-theme] body .queue-section .header-actions > button {
+  display: inline-flex; flex: 0 0 auto;
+  min-width: var(--control-height) !important; padding: 8px 12px !important;
+}
+html[data-theme] body .queue-section .header-actions > button:has(> i:only-child) {
+  width: var(--control-height) !important; padding: 0 !important;
+}
+}
+
+@layer canonical-controls {
+/* Keep the artwork's own frame, but never frame the card or caption.
+   These rules must share the canonical layer to beat legacy glass skins. */
+html body :is(.fav-cell, .scene-card, .movie-card, .rss-tile, .queue-file-tile),
+html body :is(.fav-cell, .scene-card, .movie-card, .rss-tile, .queue-file-tile):is(:hover, :focus-within),
+html body :is(.fav-cell-title, .scene-info, .movie-info, .rss-tile-name, .qi-crt-tab) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+/* Home section switches use the same joined grey controls as DB switches. */
+html[data-theme] body :is(.home-section-mode-toggle, .home-disc-src-chips) {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: var(--control-radius) !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden;
+}
+html[data-theme] body :is(.home-section-mode-btn, .home-disc-src-chip) {
+  background: var(--control-surface) !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  min-width: var(--control-height) !important;
+  padding: 8px 12px !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+html[data-theme] body :is(.home-section-mode-btn, .home-disc-src-chip) + :is(.home-section-mode-btn, .home-disc-src-chip) {
+  border-left: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+}
+html[data-theme] body :is(.home-section-mode-btn, .home-disc-src-chip):is(:hover, .is-on, [aria-pressed="true"]) {
+  background: var(--control-hover) !important;
+}
+html[data-theme] body :is(.home-section-mode-btn, .home-disc-src-chip):is(.is-on, [aria-pressed="true"]) {
+  box-shadow: inset 0 -2px 0 var(--accent) !important;
+}
+}
+
+@layer canonical-controls {
+/* Remaining page-specific filters share the same control sizing and skin. */
+html[data-theme] body :is(.ts-seg button, .ts-seg-multi__face, .fav-filter-ibtn,
+  .mode-seg-btn, .watch-status-toggle label span, .watch-form-icon,
+  .watch-tools button, .watch-actions button, .btn-icon-health) {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  min-width: var(--control-height) !important;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+html[data-theme] body :is(.mode-seg, .watch-status-toggle) {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: var(--control-radius) !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden;
+}
+html[data-theme] body :is(.mode-seg-btn, .watch-status-toggle label span, .fav-filter-ibtn) {
+  background: var(--control-surface) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body :is(.mode-seg-btn, .watch-status-toggle label span) {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+html[data-theme] body .mode-seg-btn + .mode-seg-btn,
+html[data-theme] body .watch-status-toggle label + label span {
+  border-left: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+}
+html[data-theme] body :is(.mode-seg-btn, .fav-filter-ibtn):is(:hover, .active, .is-on),
+html[data-theme] body .watch-status-toggle input:checked + span {
+  background: var(--control-hover) !important;
+  box-shadow: inset 0 -2px 0 var(--accent) !important;
+}
+html[data-theme] body .watch-status-toggle input:checked + span { color: var(--text) !important; }
+/* Dim the icon, not the entire grey segment. */
+html[data-theme] body :is(.home-section-mode-btn, .home-disc-src-chip) {
+  opacity: 1 !important;
+  filter: none !important;
+}
+html[data-theme] body .home-section-mode-btn:not(.is-on):not([aria-pressed="true"]) > * { opacity: .55; }
+html[data-theme] body .toggle-slider {
+  background: var(--control-surface) !important;
+  border-color: var(--control-border) !important;
+}
+html[data-theme] body .toggle input:checked + .toggle-slider {
+  background: var(--control-hover) !important;
+  border-color: var(--accent) !important;
+}
+html[data-theme] body .toggle input:focus-visible + .toggle-slider {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+/* Scene search reuses the queue tile controls. */
+html[data-theme] body #queueList .qi-crt-tab .qi-actions {
+  order: -1;
+  margin-bottom: 4px !important;
+}
+html[data-theme] body #manualSceneActions:not([hidden]) {
+  --action-size: 36px;
+  flex-shrink: 1;
+  min-width: 0;
+}
+html[data-theme] body :is(#queueList .qi-crt-tab .qi-actions, #manualSceneActions:not([hidden])) {
+  display: flex !important;
+  flex-flow: row nowrap !important;
+  align-self: center;
+  width: fit-content !important;
+  max-width: 100%;
+  gap: 0 !important;
+  padding: 0 !important;
+  border-radius: var(--control-radius);
+  overflow: hidden;
+  background: rgba(25,26,28,.72);
+  box-shadow: var(--vhs-control-glow);
+}
+html[data-theme] body :is(#queueList .qi-crt-tab .qi-actions, #manualSceneActions) > button {
+  flex: 0 1 var(--action-size,34px);
+  width: var(--action-size,34px) !important;
+  min-width: 0 !important;
+  height: var(--action-size,34px) !important;
+  min-height: var(--action-size,34px) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+html[data-theme] body :is(#queueList .qi-crt-tab .qi-actions, #manualSceneActions) > button + button {
+  border-inline-start: 1px solid rgba(var(--brand-accent-rgb),.55) !important;
+}
+html[data-theme] body :is(#queueList .qi-crt-tab .qi-actions, #manualSceneActions) > button:is(:hover:enabled,:focus-visible) {
+  background: color-mix(in srgb,var(--vhs-plum) 38%,#191a1c) !important;
+  outline-offset: -3px;
+}
+
+}
+
+@layer canonical-controls {
+html[data-theme] body .watch-form { grid-template-columns: 1.1fr 1.1fr 1fr 1.2fr var(--control-height) var(--control-height); }
+html[data-theme] body .watch-form :is(input, button.watch-form-icon) { height: var(--control-height) !important; }
+@media (max-width: 1100px) {
+  html[data-theme] body .watch-form { grid-template-columns: 1fr 1fr var(--control-height) var(--control-height); }
+}
+@media (max-width: 650px) {
+  html[data-theme] body .watch-form { grid-template-columns: 1fr var(--control-height) var(--control-height); }
+}
+}
+
+@layer canonical-controls {
+/* Captions are separate from the artwork: round all four artwork corners. */
+html body :is(.rss-tile-inner, .fav-cell .fav-perf-ph, .fav-cell .fav-studio-ph,
+  .scene-card .img-load, .movie-card .img-load, .queue-file-tile .qi-crt-screen) {
+  border-radius: 10px !important;
+  overflow: hidden !important;
+}
+}
+
+@layer canonical-controls {
+/* Library toolbar fields and actions share one measured outer height. */
+html[data-theme] body :is(.fav-sticky-toolbar, .fav-filter-sheet-body) :is(input:not([type="hidden"]), select, .fav-filter-ibtn, .fav-alpha-trigger) {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  max-height: var(--control-height) !important;
+  box-sizing: border-box;
+  margin-block: 0 !important;
+}
+html[data-theme] body .fav-filter-ibtn {
+  width: var(--control-height) !important;
+  border-radius: var(--control-radius) !important;
+}
+}
+
+@layer canonical-controls {
+html[data-theme] body .downloads-toolbar > :is(select, button) {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  max-height: var(--control-height) !important;
+  box-sizing: border-box;
+  margin-block: 0 !important;
+}
+}
+
+@layer canonical-controls {
+/* Search Library uses the shared surface on its outer wrapper only. */
+html[data-theme] body .home-search__input-wrap {
+  background: var(--control-surface) !important;
+  border: 1px solid var(--control-border) !important;
+  border-radius: var(--control-radius) !important;
+  box-shadow: inset 0 1px 0 #ffffff06 !important;
+  height: var(--control-height);
+  box-sizing: border-box;
+}
+}
+
+
+@layer canonical-controls {
+html[data-theme] body .qi-breadcrumb { gap: 10px; }
+.qi-crumb-path {
+  --tip: 15px;
+  display: flex;
+  border-radius: var(--control-radius);
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+}
+html[data-theme] body .qi-crumb-path > .qi-crumb {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 64px;
+  padding: 0 calc(12px + var(--tip)) 0 12px !important;
+  box-sizing: border-box;
+  height: var(--control-height) !important;
+  background: #242126 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  color: var(--text) !important;
+  font-size: var(--text-body) !important;
+  white-space: nowrap;
+  clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%, var(--notch, 0px) 50%);
+}
+html[data-theme] body .qi-crumb-path > .qi-crumb + .qi-crumb {
+  --notch: var(--tip);
+  margin-left: calc(9px - var(--tip)) !important;
+  padding-left: calc(12px + var(--tip)) !important;
+}
+html[data-theme] body .qi-crumb-path > .qi-crumb-label {
+  color: var(--vhs-yellow) !important;
+}
+.qi-crumb-path > :is(.qi-crumb-label, button) { flex-shrink: 0; }
+.qi-crumb > span { overflow: hidden; text-overflow: ellipsis; }
+html[data-theme] body .qi-crumb-path > .qi-crumb.is-active {
+  padding-right: 12px !important;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--tip) 50%);
+}
+@media (max-width: 540px) {
+  .qi-crumb-path { --tip: 10px; }
+  html[data-theme] body .qi-crumb-path > .qi-crumb {
+    gap: 4px;
+    padding-inline: 6px calc(6px + var(--tip)) !important;
+  }
+  html[data-theme] body .qi-crumb-path > .qi-crumb + .qi-crumb {
+    padding-left: calc(6px + var(--tip)) !important;
+  }
+}
+html[data-theme] body .qi-crumb-path > button.qi-crumb:is(:hover, :focus-visible) {
+  text-decoration: underline;
+}
+html[data-theme] body span.qi-crumb[aria-current] { cursor: default; }
+}
+
+@layer canonical-controls {
+/* Watchlist filters use matching standalone controls on a clear toolbar. */
+html[data-theme] body :is(.watch-tools, .watch-list-filters, .watch-status-toggle) {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme] body .watch-status-toggle { gap: 6px !important; overflow: visible; }
+html[data-theme] body .watch-list-filters .watch-status-toggle label span,
+html[data-theme] body .watch-list-filters button {
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  box-sizing: border-box;
+  background: var(--control-surface) !important;
+  border: 1px solid var(--accent) !important;
+  border-radius: var(--control-radius) !important;
+  box-shadow: inset 0 1px 0 #ffffff06 !important;
+}
+html[data-theme] body .watch-list-filters .watch-status-toggle input:checked + span,
+html[data-theme] body .watch-list-filters button[aria-pressed="true"] {
+  background: var(--control-hover) !important;
+  border-color: var(--accent) !important;
+  box-shadow: inset 0 -2px 0 var(--accent) !important;
+}
+html[data-theme] body .watch-list-filters button:hover:not(:disabled),
+html[data-theme] body .watch-list-filters .watch-status-toggle label:hover span {
+  border-color: var(--vhs-orange) !important;
+}
+
+}
+
+@layer canonical-controls {
+html[data-theme] body #queueList .queue-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: var(--control-height) !important;
+  min-height: var(--control-height) !important;
+  width: auto !important;
+  min-width: 96px;
+  padding: 8px 14px !important;
+  margin-top: 10px;
+  border: 1px solid var(--control-border) !important;
+  border-radius: var(--control-radius) !important;
+}
+}
+
+@layer canonical-controls {
+/* Search tiles sit flush with a scrolling grid: keep the focus ring inside
+   the tile so the scroll viewport cannot clip its left and bottom edges. */
+html[data-theme] body .fav-cell.watch-search-prompt:focus-visible {
+  outline-offset: -2px !important;
+}
+}
+
+
+@layer canonical-controls {
+/* VHS cassette accents: hard colour bands, with status colours kept separate. */
+:root {
+  --vhs-yellow: #ffb900;
+  --vhs-orange: #fa742c;
+  --vhs-red: #e9274b;
+  --vhs-crimson: #b91f45;
+  --vhs-plum: #702163;
+  --vhs-stripes: linear-gradient(90deg,
+    var(--vhs-yellow) 0% 20%, var(--vhs-orange) 20% 40%,
+    var(--vhs-red) 40% 60%, var(--vhs-crimson) 60% 80%, var(--vhs-plum) 80% 100%);
+}
+/* Keep the VHS interface on plum, including persisted legacy accent overrides. */
+html[data-theme] {
+  --accent: #702163 !important;
+  --brand-accent-rgb: 112, 33, 99 !important;
+  --brand-purple-rgb: 112, 33, 99 !important;
+  --skyfont-color: var(--vhs-yellow) !important;
+  --amber: var(--vhs-yellow) !important;
+  --red: var(--vhs-red) !important;
+  --danger: var(--vhs-red) !important;
+}
+html[data-theme] body .ts-sidebar__nav > .ts-sidebar__item { box-sizing: border-box; }
+html[data-theme] body .ts-sidebar__item.is-active {
+  position: relative;
+  isolation: isolate;
+  background: transparent !important;
+  border-color: transparent !important;
+  color: #f4e9da;
+}
+html[data-theme] body .ts-sidebar__item.is-active::before {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  /* Cover the nav inset and the item's transparent leading border. */
+  inset: 0 0 0 -10px;
+  background: linear-gradient(90deg,
+    rgb(112 33 99 / 0%), rgb(112 33 99 / 48%) 10px, rgb(112 33 99 / 30%) 70%,
+    color-mix(in srgb, var(--vhs-plum) 48%, transparent) 86%,
+    color-mix(in srgb, var(--vhs-red) 48%, transparent) 92%,
+    color-mix(in srgb, var(--vhs-crimson) 48%, transparent) 95%,
+    color-mix(in srgb, var(--vhs-orange) 48%, transparent) 98%,
+    color-mix(in srgb, var(--vhs-yellow) 48%, transparent)
+  );
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  html[data-theme] body .ts-sidebar__item.is-active::before { inset: 0 -2px 0 -8px; }
+}
+html[data-theme] body :is(.mode-seg-btn.active, .mode-seg-btn.is-active,
+  .home-section-mode-btn.active, .home-section-mode-btn.is-active,
+  .ts-seg button.active, .ts-seg button.is-active, .ts-seg button[aria-pressed="true"],
+  .ts-header-nav-seg .active-nav) {
+  background-image: var(--vhs-stripes) !important;
+  background-size: 100% 3px !important;
+  background-position: left bottom !important;
+  background-repeat: no-repeat !important;
+  background-color: color-mix(in srgb, var(--vhs-plum) 24%, var(--control-surface)) !important;
+  box-shadow: none !important;
+}
+html[data-theme] body .ts-sidebar__version {
+  position:relative; isolation:isolate; overflow:hidden; padding:0 !important;
+  margin:-6px -8px -12px !important;
+  background:var(--vhs-stripes) !important; border-top:0 !important; color:#fff !important;
+  text-shadow:0 1px 2px #000, 0 0 3px #000;
+}
+.ts-sidebar__version::after {content:none;}
+
+}
+
+@layer canonical-controls {
+/* Three stacked lines sit against the image edge, fading away at either side. */
+.ts-vhs-image-edge {position:relative;}
+.ts-vhs-image-edge > .ts-vhs-image-lines {
+  position:absolute; inset:auto 0 0; height:6px; z-index:8;
+  background:linear-gradient(to bottom,var(--vhs-yellow) 0 2px,var(--vhs-red) 2px 4px,var(--vhs-plum) 4px 6px);
+  mask-image:linear-gradient(to right,transparent,black 25%,black 75%,transparent);
+  -webkit-mask-image:linear-gradient(to right,transparent,black 25%,black 75%,transparent);
+  pointer-events:none; opacity:.75; transition:opacity .15s ease;
+}
+.ts-vhs-image-edge:is(:hover,:focus-within,.is-selected,.selected) > .ts-vhs-image-lines,
+.fav-cell:is(:hover,:focus-within,.is-selected,.selected) .ts-vhs-image-lines {opacity:1;}
+@media(prefers-reduced-motion:reduce){.ts-vhs-image-edge > .ts-vhs-image-lines{transition:none;}}
+}
+
+@layer canonical-controls {
+/* The gallery's paper border sits outside the photo itself. */
+.pp-gallery-tile > .ts-vhs-image-lines {left:12px;right:12px;bottom:38px;}
+}
+
+@layer canonical-controls {
+/* Readable highlights; plum remains the structural accent. */
+html[data-theme] body .qs-match {color:var(--vhs-yellow) !important;}
+html[data-theme] body :is(.qs-match--perf,.qs-match--studio):hover {color:var(--vhs-orange) !important;}
+html[data-theme] body :is(.release-vice-tag,.fa-fire) {color:var(--vhs-orange) !important;}
+html[data-theme] body .qi-vice-btn:not(.is-vice-match) .fa-fire {color:var(--vhs-yellow) !important;}
+html[data-theme] body .ts-icon-vices {background-color:var(--vhs-orange) !important;}
+html[data-theme] body .ts-icon-stars {background-color:var(--vhs-yellow) !important;}
+html[data-theme] body :is(.mode-seg-btn,.fav-filter-ibtn,.home-section-mode-btn,.ts-seg button):hover {
+  border-color:var(--vhs-orange) !important;
+}
+}
+
+@layer canonical-controls {
+/* Library identity colours on the raised folder tab. */
+html[data-theme] body .queue-item-folder {--folder-kind-colour:var(--vhs-plum);}
+html[data-theme] body .queue-item-folder:has(.qi-folder-svg.is-star) {--folder-kind-colour:var(--vhs-yellow);}
+html[data-theme] body .queue-item-folder:has(.qi-folder-svg-vice) {--folder-kind-colour:var(--vhs-orange);}
+html[data-theme] body .queue-section .queue-item-folder::after {
+  background:linear-gradient(color-mix(in srgb,var(--folder-kind-colour) 50%,transparent),color-mix(in srgb,var(--folder-kind-colour) 50%,transparent)) top left / 38% 2px no-repeat !important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vhs-plum) 35%,transparent) !important;
+}
+html[data-theme] body .queue-section .queue-item-folder:hover::after {
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--vhs-orange) 65%,transparent) !important;
+}
+html[data-theme] body .queue-item-folder .qi-folder-name {
+  color:#f4e9da !important; background:rgba(12,12,14,.3);
+  border-radius:5px; padding:3px 8px; text-shadow:none !important;
+}
+html[data-theme] body .queue-item-folder .qi-folder-dot-group--zero {display:none !important;}
+html[data-theme] body .queue-item-folder .qi-folder-dot-count {color:#f4e9da !important;opacity:1 !important;}
+html[data-theme] body .queue-item-folder .qi-folder-meta {background:rgba(12,12,14,.45) !important;}
+html[data-theme] body .queue-item-folder > .ts-vhs-image-lines {
+  top:auto !important;left:0 !important;right:0 !important;bottom:0 !important;
+  width:100%;height:6px;transform:none !important;z-index:8;
+}
+}
+
+@layer canonical-controls {
+html[data-theme] body :is(.progress-inner,.progress-fill,.emb-progress-fill,.health-progress-fill),
+html[data-theme] body .ts-sidebar-notif:is([data-state="loading"],[data-state="running"],[data-state="indeterminate"]) .ts-sidebar-notif__bar-fill {
+  background-image:linear-gradient(90deg,var(--vhs-yellow),var(--vhs-orange),var(--vhs-red),var(--vhs-crimson),var(--vhs-plum)) !important;
+  background-size:100cqw 100% !important;
+  background-repeat:no-repeat !important;
+  background-position:0 0 !important;
+  animation:none !important;
+}
+html[data-theme] body .ts-sidebar-notif[data-state="indeterminate"] .ts-sidebar-notif__bar-fill {
+  animation:ts-sidebar-notif-march 1.6s linear infinite !important;
+}
+@media(prefers-reduced-motion:reduce) {
+  html[data-theme] body :is(.progress-inner,.progress-fill,.emb-progress-fill,.health-progress-fill),
+  html[data-theme] body .ts-sidebar-notif:is([data-state="loading"],[data-state="running"],[data-state="indeterminate"]) .ts-sidebar-notif__bar-fill {
+    animation:none !important;
+    background-image:linear-gradient(90deg,var(--vhs-yellow),var(--vhs-orange),var(--vhs-red),var(--vhs-crimson),var(--vhs-plum)) !important;
+  }
+}
+}
+
+@layer canonical-controls {
+/* Align near-palette sidebar hues while preserving blue/green service identities. */
+html[data-theme] body .ts-sidebar__item :is(.ts-nav-icon--stars,.ts-icon-stars,.ts-nav-icon--queue,.ts-nav-icon--list) {background-color:var(--vhs-yellow) !important;}
+html[data-theme] body .ts-sidebar__item :is(.ts-nav-icon--jav,.ts-icon-jav) {background-color:var(--vhs-crimson) !important;}
+html[data-theme] body .ts-sidebar__item :is(.ts-nav-icon--scenes,.ts-icon-scenes,.ts-nav-icon--library) {background-color:var(--vhs-plum) !important;}
+html[data-theme] body .ts-sidebar__item .ts-nav-icon--index {background-color:var(--vhs-red) !important;}
+html[data-theme] body .ts-sidebar__item .fa-chart-simple {color:var(--vhs-plum) !important;}
+html[data-theme] body .ts-sidebar__item .fa-power-off {color:var(--vhs-red) !important;}
+}
+
+@layer canonical-controls {
+/* Paint the stripe outside the artwork box without extending its frame. */
+html[data-theme] body .ts-vhs-image-edge:not(.pp-gallery-tile) {
+  border-bottom:0 solid transparent !important;
+  margin-bottom:6px;
+  /* Keep artwork/background highlights out of the transparent stripe border. */
+  background-clip:padding-box !important;
+  border-image-source:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22100%22%20height%3D%226%22%20viewBox%3D%220%200%20100%206%22%20preserveAspectRatio%3D%22none%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22y%22%3E%3Cstop%20stop-color%3D%22%23ffb900%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.25%22%20stop-color%3D%22%23ffb900%22%2F%3E%3Cstop%20offset%3D%22.75%22%20stop-color%3D%22%23ffb900%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23ffb900%22%20stop-opacity%3D%220%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22r%22%3E%3Cstop%20stop-color%3D%22%23e9274b%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.25%22%20stop-color%3D%22%23e9274b%22%2F%3E%3Cstop%20offset%3D%22.75%22%20stop-color%3D%22%23e9274b%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23e9274b%22%20stop-opacity%3D%220%22%2F%3E%3C%2FlinearGradient%3E%3ClinearGradient%20id%3D%22p%22%3E%3Cstop%20stop-color%3D%22%23702163%22%20stop-opacity%3D%220%22%2F%3E%3Cstop%20offset%3D%22.25%22%20stop-color%3D%22%23702163%22%2F%3E%3Cstop%20offset%3D%22.75%22%20stop-color%3D%22%23702163%22%2F%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%23702163%22%20stop-opacity%3D%220%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20y%3D%220%22%20width%3D%22100%22%20height%3D%222%22%20fill%3D%22url%28%23y%29%22%2F%3E%3Crect%20y%3D%222%22%20width%3D%22100%22%20height%3D%222%22%20fill%3D%22url%28%23r%29%22%2F%3E%3Crect%20y%3D%224%22%20width%3D%22100%22%20height%3D%222%22%20fill%3D%22url%28%23p%29%22%2F%3E%3C%2Fsvg%3E") !important;
+  border-image-slice:0 0 6 0 !important;
+  border-image-width:0 0 6px 0 !important;
+  border-image-repeat:stretch !important;
+  border-image-outset:0 0 6px 0 !important;
+}
+html[data-theme] body .ts-vhs-image-edge:not(.pp-gallery-tile) > .ts-vhs-image-lines {display:none !important;}
+/* Gallery photos have a paper mat; place the stripe just below the photo. */
+html[data-theme] body .pp-gallery-tile > .ts-vhs-image-lines {bottom:32px !important;}
+}
+
+@layer canonical-controls {
+/* Size the gradient to the track, not to the growing fill. */
+html[data-theme] body :is(.progress-outer,.progress-track,.emb-progress-track,.health-progress-track,.ts-sidebar-notif__bar) {
+  container-type:inline-size;
+}
+}
+
+@layer canonical-controls {
+html[data-theme] body a.ts-sidebar__version {text-decoration:none;cursor:pointer;}
+html[data-theme] body a.ts-sidebar__version:focus-visible {outline:2px solid #f4e9da;outline-offset:-2px;}
+html[data-theme] body a.ts-sidebar__version:hover {text-decoration:underline;}
+}
+
+@layer canonical-controls {
+html {background:radial-gradient(ellipse at center,#303030 0%,#0e0e0e 100%) !important;background-attachment:fixed !important;}
+/* Clip the complete folder once; inner artwork must not round independently. */
+html[data-theme] body .queue-item-folder,
+html[data-theme] body .queue-item-folder::before,
+html[data-theme] body .queue-item-folder::after,
+html[data-theme] body .queue-item-folder .qi-cell-folder-main {border-radius:0 !important;}
+html[data-theme] body .queue-item-folder:has(.qi-folder-svg.is-studio) {background:#181818 !important;}
+/* Series uses the same seeded canvas distortion as performer backgrounds. */
+html[data-theme] body .queue-item-folder .qi-headshot-backdrop.is-series {
+  --accent:var(--vhs-orange);
+  opacity:.5;mask-image:none !important;-webkit-mask-image:none !important;
+}
+}
+
+@layer canonical-controls {
+/* Series already has a 50% opacity layer; avoid a second contrast burn. */
+html[data-theme] body .queue-item-folder .qi-headshot-backdrop.is-series > canvas {
+  filter:none !important;
+}
+}
+
+@layer canonical-controls {
+/* Keep the tape treatment gentle; hover exposes the original picture. */
+html[data-theme] body .queue-item-folder .qi-headshot-backdrop > canvas {filter:none !important;}
+html[data-theme] body .queue-item-folder:is(:hover,:focus-within) .qi-headshot-backdrop.is-vhs > canvas {display:none;}
+html[data-theme] body .queue-item-folder:is(:hover,:focus-within) .qi-headshot-backdrop.is-vhs > img {
+  display:block;width:100%;height:100%;object-fit:cover;
+}
+}
+
+@layer canonical-controls {
+html[data-theme] body .queue-item-folder:has(.qi-folder-svg-vice) {background:#181818 !important;}
+html[data-theme] body .queue-item-folder .qi-headshot-backdrop.is-vice {
+  --accent:var(--vhs-plum);
+  opacity:.5;mask-image:none !important;-webkit-mask-image:none !important;
+}
+}
+
+@layer canonical-controls {
+/* All counter tile numbers share the VHS yellow, including non-total tiles. */
+html[data-theme] body .stat-card .stat-value,
+html[data-theme] body .stat-card .sky-counter {
+  color:var(--vhs-yellow) !important;
+  -webkit-text-fill-color:var(--vhs-yellow) !important;
+}
+}
+
+@layer canonical-controls {
+/* Full-track palette, clipped to actual download progress. */
+html[data-theme] body :is(.dl-tile-ring::after,.dl-magpie-gauge-arc) {
+  background:conic-gradient(var(--vhs-yellow),var(--vhs-orange),var(--vhs-red),var(--vhs-crimson),var(--vhs-plum)) !important;
+  mask:radial-gradient(farthest-side,transparent calc(100% - var(--tube-width)),#000 0),conic-gradient(#000 calc(var(--tube-progress)*1%),transparent 0) !important;
+  mask-composite:intersect !important;
+}
+html[data-theme] body #rows .dl-studio-only :is(.dl-tile-ring::after,.dl-magpie-gauge-arc) {
+  background:linear-gradient(to left,var(--vhs-yellow),var(--vhs-orange),var(--vhs-red),var(--vhs-crimson),var(--vhs-plum)) !important;
+  mask:radial-gradient(circle at center,#000 0 3.5px,transparent 4px) right center / 10px 9px repeat-x !important;
+  box-shadow:none !important;
+}
+html[data-theme] body .dl-bar::after {
+  background:linear-gradient(90deg,var(--vhs-yellow),var(--vhs-orange),var(--vhs-red),var(--vhs-crimson),var(--vhs-plum)) !important;
+  clip-path:inset(0 calc(100% - var(--pct,0)*1%) 0 0);
+  box-shadow:none !important;
+}
+/* Unknown duration keeps its travelling indicator rather than implying a percentage. */
+html[data-theme] body .dl-magpie-gauge.is-running.is-unknown .dl-magpie-gauge-arc {
+  mask:radial-gradient(farthest-side,transparent calc(100% - var(--tube-width)),#000 0),conic-gradient(#000 25%,transparent 0) !important;
+  mask-composite:intersect !important;
+}
+html[data-theme] body #rows .dl-studio-only .is-running.is-unknown .dl-magpie-gauge-arc {
+  mask:radial-gradient(circle at center,#000 0 3.5px,transparent 4px) right center / 10px 9px repeat-x !important;
+  background-size:200% 100% !important;
+}
+}
+
+@layer canonical-controls {
+:root {
+  --vhs-control-glow: var(--vhs-halo);
+  --vhs-card-glow: var(--vhs-halo), var(--vhs-halo);
+  --vhs-halo: -3px 0 9px -4px rgba(112,33,99,.55), 0 -3px 9px -5px rgba(255,185,0,.42), 3px 0 9px -4px rgba(250,116,44,.42), 0 3px 9px -5px rgba(233,39,75,.4);
+}
+html[data-theme] body :is(button, a.btn, a.btn-primary, a.btn-secondary, a.btn-icon, a.pp-profile-pill, a.home-movie-popup__btn, a.movie-btn-action, a.wanted-action-btn, a.fav-ov-ext-btn):not(:where(
+  .fav-cell, .scene-card, .movie-card, .studio-logo-pick-tile, .pp-member-tile, .pp-gallery-tile, .pp-photo-thumb,
+  .lib-entity-menu-item, .pp-alias-chip, .ts-prowlarr-filter-pill--img,
+  .qfs-thumb, .stat-card, .emb-summary-card, .theme-card, .theme-swatch,
+  [role="switch"], .toggle-switch, .ts-sidebar-backdrop, .settings-nav-item,
+  .ts-seg button, .mode-seg-btn, .home-section-mode-btn, .home-disc-src-chip, .fav-filter-ibtn
+)),
+html[data-theme] body .fav-filter-ibtn,
+html[data-theme] body .watch-list-filters button,
+html[data-theme] body .watch-list-filters .watch-status-toggle label span,
+html[data-theme] body :is(.ts-seg, .ts-seg-multi, .home-section-mode-toggle, .home-disc-src-chips, .mode-seg) {
+  border-color: transparent !important;
+  background: #191a1c !important;
+  box-shadow: var(--vhs-control-glow) !important;
+}
+/* Preserve the glow when filter state rules would restore an outline. */
+html[data-theme] body .watch-list-filters button:is(:hover, [aria-pressed="true"]),
+html[data-theme] body .watch-list-filters .watch-status-toggle label:hover span,
+html[data-theme] body .watch-list-filters .watch-status-toggle input:checked + span,
+html[data-theme] body .fav-filter-ibtn:is(:hover, .active, .is-on) {
+  border-color: transparent !important;
+  box-shadow: var(--vhs-control-glow) !important;
+}
+/* Frameless artwork actions and navigation retain their original treatment. */
+html[data-theme] body :is(.fav-card-heart, .fav-card-lock, .fav-card-icon-btn, .fav-cell-menu,
+  .fav-overlay-x, .fav-overlay-lock, .fav-overlay-heart, .spotlight-exclude-btn,
+  .rss-tile-fav-heart, .fav-alpha-btn, .ts-sidebar__item[data-ts-sidebar-logout]) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+}
+
+@layer canonical-controls {
+/* A restrained VHS halo replaces the hard outer tab border. */
+html[data-theme] body .ts-seg.fav-seg {
+  background: #191a1c !important;
+  border-color: transparent !important;
+  box-shadow:
+    -3px 0 9px -4px rgba(112, 33, 99, .55),
+    0 -3px 9px -5px rgba(255, 185, 0, .42),
+    3px 0 9px -4px rgba(250, 116, 44, .42),
+    0 3px 9px -5px rgba(233, 39, 75, .4) !important;
+}
+}
+
+@layer canonical-controls {
+/* Form fields share the same quiet halo as their neighbouring actions. */
+html[data-theme] body :is(input, select, textarea):not(:where(
+  [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"],
+  .qs-pill-input > input, .home-search__input
+)) {
+  border-color:transparent !important;
+  background:#191a1c !important;
+  box-shadow:var(--vhs-control-glow) !important;
+}
+html[data-theme] body :is(input, select, textarea):focus-visible:not(:where(
+  [type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="hidden"],
+  .qs-pill-input > input, .home-search__input
+)) {
+  outline:2px solid rgba(245,239,225,.65) !important;
+  outline-offset:2px;
+  box-shadow:var(--vhs-control-glow),0 0 12px rgba(250,116,44,.18) !important;
+}
+}
+
+@layer canonical-controls {
+/* Library filters and clickable counters must not restore legacy borders. */
+html[data-theme] body button.fav-filter-ibtn,
+html[data-theme] body button.fav-filter-ibtn:is(:hover, :focus-visible, .active, .is-on),
+html[data-theme] body button.stat-card,
+html[data-theme] body button.stat-card:is(:hover, :focus-within, .is-active-tab, .is-selected) {
+  border-color:transparent !important;
+  background:#191a1c !important;
+  box-shadow:var(--vhs-control-glow) !important;
+}
+}
+
+@layer canonical-controls {
+/* Popup alias actions, member-add tiles and logo choices use the same edge. */
+html[data-theme] body button:is(.pp-alias-chip, .pp-member-tile--add, .studio-logo-pick-tile) {
+  border-color:transparent !important;
+  box-shadow:var(--vhs-control-glow) !important;
+}
+}
+
+/* Shared VHS shelf and page headings. */
+@layer canonical-controls {
+  html body :is(.ts-page-head .ts-page-title, .stats-heading h1, .ts-entity-page .pp-name-text, .settings-section-title, .stats-panel h2),
+  body > .card > h1 {
+    font-family: "VCRMono", monospace !important;
+    font-size: clamp(16px, 1.35vw, 24px) !important;
+    font-weight: 700 !important;
+    letter-spacing: .055em !important;
+    text-transform: uppercase;
+    color: #f5e9d5 !important;
+    --stripe-width: 1.9em;
+  }
+  html body :is(.settings-section-title, .stats-panel h2) {
+    font-size: 16px !important;
+    padding-bottom: 8px;
+  }
+  .ts-page-head .ts-page-title__text {color:inherit !important; min-width:0;}
+  html body .ts-page-title :is(.fav-count, .ts-page-title__meta) {
+    color: var(--vhs-yellow) !important;
+    font: 16px/1.2 LedCounter, VCRMono, monospace !important;
+    letter-spacing: 0 !important;
+  }
+  html body.ts-has-sidebar .fav-cell-title {padding-top:14px !important;}
+  @media(max-width: 1100px) {
+    .ts-page-head .ts-page-title__text::before, .ts-entity-page .pp-name-text::before {display:none !important;}
+  }
+}
+  :is(.home-section__title > span, .ts-page-head .ts-page-title__text,
+      .stats-heading h1, body > .card > h1, .ts-entity-page .pp-name-text,
+      .settings-section-title, .stats-panel h2) {
+    isolation: isolate;
+    text-shadow: 0 1px 3px #111;
+  }
+  .home-section__title > span::before,
+  .ts-page-head .ts-page-title__text::before,
+  .stats-heading h1::before, body > .card > h1::before,
+  .ts-entity-page .pp-name-text::before,
+  .settings-section-title::before, .stats-panel h2::before {
+    content: "";
+    display: inline-block;
+    position: relative;
+    z-index: -1;
+    flex-shrink: 0;
+    width: calc(2 * var(--stripe-width, 2.6em));
+    height: 1.56em;
+    vertical-align: middle;
+    margin: -.28em calc(-1 * var(--stripe-width, 2.6em)) -.28em .45em;
+    transform: skewX(-27deg);
+    background: var(--vhs-stripes);
+    mask-image: linear-gradient(transparent, black 36% 64%, transparent),
+                repeating-linear-gradient(90deg, black 0 16%, transparent 16% 20%);
+    mask-composite: intersect;
+  }
+  .home-section .home-section-mode-btn[aria-pressed="false"] > * { opacity: .82; }
+  .home-section .home-section-mode-btn .fav-lips { filter: brightness(1.55); }
+  .home-section__count {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 2px;
+    color: var(--vhs-yellow);
+    font: clamp(18px, 1.4vw, 24px)/1 LedCounter, monospace;
+    letter-spacing: 0;
+    text-decoration: none;
+  }
+  .home-section__count i { color: #f5e9d5; font-size: .7em; }
+  .home-section__count:is(:hover, :focus-visible) i { color: var(--vhs-orange); }
+  html body.ts-has-sidebar :is(.fav-cell-title, .rss-tile-name, .scene-title, .movie-title) {
+    font-size: clamp(13px, .85vw, 16px) !important;
+    letter-spacing: .035em;
+  }
+  /* Keep the halo on the artwork when the caption is separate. Only
+     interactive cards need to let shadows escape paint containment. */
+  html[data-theme] body :is(
+    .fav-cell, .scene-card, .movie-card, .rss-tile, .queue-file-tile,
+    .movie-detail-scene-card, .movie-detail-poster-card, .movie-panel-poster-card
+  ):is(:hover, :focus-within, .active, .is-active, .selected, .is-selected,
+       [aria-selected="true"], [aria-pressed="true"]) {
+    content-visibility: visible !important;
+    contain: none !important;
+    overflow: visible !important;
+    & :is(.fav-perf-ph, .fav-studio-ph, .img-load, .rss-tile-inner, .qi-crt-screen) {
+      box-shadow: var(--vhs-card-glow) !important;
+    }
+    &:not(:has(.fav-perf-ph, .fav-studio-ph, .img-load, .rss-tile-inner, .qi-crt-screen)) {
+      box-shadow: var(--vhs-card-glow) !important;
+    }
+  }
+  /* Integrated tiles keep their own clipping and rounded corners. */
+  html[data-theme] body :is(
+    .spotlight-tile, .news-tile, .dl-bar, .watch-row, .suggestion-card,
+    .qs-candidate, .sr-item, .movie-srch-row, .bulk-folder-row,
+    .pp-member-tile, .pp-pr-tile, .pp-gallery-tile, .pp-photo-thumb, .pp-headshot-wrap,
+    .pp-poster-slot:not(.is-empty), .fav-imgpick-tile, .fav-roles-current-tile,
+    .studio-logo-pick-tile, .studio-popup-linked-tile, .studio-popup-cast-tile,
+    .studio-popup-latest-art:not(.is-empty), .entity-panel-poster, .home-movie-popup__poster,
+    .qfs-thumb, .qd-thumb, .dfs-thumb, .qs-frame-pick, .manual-thumb-frame,
+    .stat-card, .emb-summary-card, .ts-dl-stats__tile, .theme-card, .vice-card,
+    .settings-service-card, .stu-logo-card
+  ):is(:hover, :focus-within, .active, .is-active, .selected, .is-selected,
+       .is-active-tab, [aria-selected="true"], [aria-pressed="true"]) {
+    box-shadow: var(--vhs-card-glow) !important;
+  }
+  /* Follow the folder's clipped tab rather than its rectangular bounds. */
+  .qi-folder-halo { min-width: 0; }
+  .qi-folder-halo:has(> .queue-item-folder:is(:hover, :focus-within, .active, .is-selected)) {
+    filter: drop-shadow(-2px 0 3px rgb(112 33 99 / 55%))
+            drop-shadow(0 -2px 3px rgb(255 185 0 / 42%))
+            drop-shadow(2px 0 3px rgb(250 116 44 / 42%))
+            drop-shadow(0 2px 3px rgb(233 39 75 / 40%));
+  }
+  @media (max-width: 900px) {
+    .home-section__title > span::before { display: none; }
+    .home-section__title { flex-wrap: wrap; }
+  }
+
+@layer canonical-controls {
+  .pp-action-strip {
+    display: inline-flex;
+    flex: none;
+    overflow: hidden;
+    border-radius: var(--control-radius);
+    box-shadow: var(--vhs-control-glow);
+  }
+  html[data-theme] body .pp-action-strip > button.pp-name-action {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none;
+    outline-offset: -3px;
+  }
+  html[data-theme] body .pp-action-strip > button.pp-name-action + button.pp-name-action {
+    border-left: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+  }
+  html[data-theme] body .pp-action-strip > button.pp-name-action:hover {
+    background: var(--control-hover) !important;
+  }
+}
+
+@layer canonical-controls {
+  .pp-profiles-grid.pp-db-strip {
+    flex: 0 1 auto !important;
+    margin-left: auto !important;
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 0 !important;
+    border-radius: var(--control-radius);
+    box-shadow: var(--vhs-control-glow);
+    width: fit-content;
+    max-width: 100%;
+  }
+  html[data-theme] body .pp-db-strip .pp-profile-pill {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none;
+  }
+  html[data-theme] body .pp-db-strip > .pp-profile-pill:first-child {
+    border-radius: var(--control-radius) 0 0 var(--control-radius) !important;
+  }
+  html[data-theme] body .pp-db-strip > :last-child:is(.pp-profile-pill),
+  html[data-theme] body .pp-db-strip ts-custom-link .pp-profile-pill {
+    border-radius: 0 var(--control-radius) var(--control-radius) 0 !important;
+  }
+  html[data-theme] body .pp-db-strip > .pp-profile-pill + .pp-profile-pill,
+  html[data-theme] body .pp-db-strip ts-custom-link .pp-profile-pill {
+    border-left: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+  }
+}
+
+@layer canonical-controls {
+  html[data-theme] body button:is(.lib-entity-menu-btn, .performer-popup-close, .ts-entity-close) {
+    font-size: 22px !important;
+    padding: 0 !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  html[data-theme] body button:is(.lib-entity-menu-btn, .performer-popup-close, .ts-entity-close):hover {
+    color: var(--vhs-orange) !important;
+  }
+}
+
+@layer canonical-controls {
+  html[data-theme] body :is(button, a, select, input, textarea):is(
+    :hover:not(:disabled), :focus-visible, .is-on, .active, .is-active, .is-selected, .selected,
+    [aria-selected="true"], [aria-pressed="true"], [aria-expanded="true"]
+  ) {
+    --vhs-control-glow: var(--vhs-halo), var(--vhs-halo);
+  }
+  html[data-theme] body .watch-list-filters .watch-status-toggle {
+    gap: 0 !important;
+    flex-wrap: wrap;
+    border-radius: 0 !important;
+  }
+  html[data-theme] body .watch-tools .watch-list-filters :is(.watch-status-toggle label input + span, button[data-db-filter]) {
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+  }
+  html[data-theme] body .watch-tools .watch-list-filters :is(label + label span, button[data-db-filter]) {
+    border-inline-start: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+  }
+  html[data-theme] body .watch-tools .watch-list-filters :is(label:hover span, input:checked + span, button:is(:hover, [aria-pressed="true"])) {
+    background: color-mix(in srgb, var(--vhs-plum) 38%, #191a1c) !important;
+  }
+  html[data-theme] body .watch-tools .watch-list-filters :is(input:focus-visible + span, button:focus-visible) {
+    outline-offset: -3px;
+  }
+  html[data-theme] body .queue-toolbar-strip {
+    min-width: min(100%, 320px);
+    display: inline-flex;
+    align-items: center;
+  }
+  html[data-theme] body .queue-toolbar-strip > .queue-matched-toggle {
+    flex-basis: var(--control-height, 44px) !important;
+    padding-inline: clamp(3px, 1vw, 10px) !important;
+  }
+  html[data-theme] body .queue-toolbar-strip > #btnQueueIafdBulk { flex-basis: 80px !important; }
+  .queue-toolbar-strip img { max-width: 100%; object-fit: contain; }
+  /* Keep the halo on the group so adjacent controls share one edge. */
+  html[data-theme] body :is(.fav-filter-icon-btns, .fav-sticky-actions, .queue-toolbar-strip, .watch-actions, .watch-list-filters) {
+    gap: 0 !important;
+    width: fit-content !important;
+    max-width: 100% !important;
+    flex: 0 1 auto !important;
+    border-radius: var(--control-radius) !important;
+    background: #191a1c !important;
+    overflow: hidden !important;
+    box-shadow: var(--vhs-control-glow) !important;
+  }
+  html[data-theme] body :is(.fav-filter-icon-btns, .fav-sticky-actions, .queue-toolbar-strip, .watch-actions) > button:is(
+    .fav-filter-ibtn, .fav-alpha-trigger, .fav-icon-btn, [data-action], .watch-bulk button, .queue-matched-toggle
+  ) {
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    flex: 1 1 auto;
+    min-width: 0 !important;
+    transform: none !important;
+  }
+  html[data-theme] body :is(.fav-filter-icon-btns, .fav-sticky-actions, .queue-toolbar-strip, .watch-actions) > button:not(:first-of-type):is(.fav-filter-ibtn, .fav-alpha-trigger, .fav-icon-btn, [data-action], .watch-bulk button, .queue-matched-toggle) {
+    border-inline-start: 1px solid rgba(var(--brand-accent-rgb), .55) !important;
+  }
+  html[data-theme] body :is(.fav-filter-icon-btns, .fav-sticky-actions, .queue-toolbar-strip, .watch-actions) > button:is(
+    :hover:enabled, :focus-visible, .is-on, .is-active, .active, [aria-pressed="true"], [aria-expanded="true"]
+  ) {
+    background: color-mix(in srgb, var(--vhs-plum) 38%, #191a1c) !important;
+  }
+  html[data-theme] body :is(.fav-filter-icon-btns, .fav-sticky-actions, .queue-toolbar-strip, .watch-actions) > button:focus-visible {
+    outline-offset: -3px;
+  }
+  html[data-theme] body :is(.fav-filter-icon-btns, .fav-sticky-actions, .queue-toolbar-strip, .watch-actions, .watch-list-filters, .ts-seg, .mode-seg,
+    .pp-action-strip, .pp-db-strip, .home-section-mode-toggle, .home-disc-src-chips):is(
+    :hover, :focus-within, :has(> button:is(.is-on, .is-active, [aria-pressed="true"]))
+  ) {
+    box-shadow: var(--vhs-control-glow), var(--vhs-control-glow) !important;
+  }
+}
