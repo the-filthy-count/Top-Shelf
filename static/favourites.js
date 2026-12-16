@@ -2669,7 +2669,7 @@
     const lo = (_favPage - 1) * _FAV_PAGE_SIZE + 1;
     const hi = Math.min(totalRows, _favPage * _FAV_PAGE_SIZE);
     if (stateEl) stateEl.textContent = `Page ${_favPage} / ${totalPages}`;
-    if (metaEl)  metaEl.textContent = `· ${lo}–${hi} of ${totalRows}`;
+    if (metaEl)  metaEl.textContent = `${lo}–${hi} of ${totalRows}`;
     [firstBtn, prevBtn].forEach(b => { if (b) b.disabled = (_favPage <= 1); });
     [nextBtn, lastBtn].forEach(b => { if (b) b.disabled = (_favPage >= totalPages); });
   }

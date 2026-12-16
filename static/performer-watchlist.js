@@ -135,6 +135,8 @@
       const pager = host().querySelector('.fav-pager');
       pager.style.display = pages > 1 ? 'flex' : 'none';
       pager.querySelector('.fav-pager-state').textContent = 'Page ' + page + ' / ' + pages;
+      const start = (page - 1) * pageSize;
+      pager.querySelector('.fav-pager-meta').textContent = (start + 1) + '–' + (start + shown.length) + ' of ' + filtered.length;
       const destinations = {first:1, prev:page - 1, next:page + 1, last:pages};
       pager.querySelectorAll('[data-page]').forEach(button => {
         const destination = destinations[button.dataset.page];
@@ -315,11 +317,14 @@
         </div>
       </div><button data-all title="Check all" aria-label="Check all"><i class="fa-solid fa-rotate" aria-hidden="true"></i></button></div></div><span class="watch-status" role="status"></span></div><div class="watch-list"></div>
       <nav class="fav-pager" aria-label="Watchlist pages" style="display:none">
-        <button type="button" class="fav-pager-btn" data-page="first" aria-label="First page">«</button>
-        <button type="button" class="fav-pager-btn" data-page="prev" aria-label="Previous page">‹</button>
-        <span class="fav-pager-state" aria-live="polite"></span>
-        <button type="button" class="fav-pager-btn" data-page="next" aria-label="Next page">›</button>
-        <button type="button" class="fav-pager-btn" data-page="last" aria-label="Last page">»</button>
+        <button type="button" class="fav-pager-btn" data-page="first" aria-label="First page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7 M20 5l-7 7 7 7"/></svg></button>
+        <button type="button" class="fav-pager-btn" data-page="prev" aria-label="Previous page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7"/></svg></button>
+        <span class="fav-pager-info" aria-live="polite" aria-atomic="true">
+          <span class="fav-pager-state"></span>
+          <span class="fav-pager-meta"></span>
+        </span>
+        <button type="button" class="fav-pager-btn" data-page="next" aria-label="Next page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7"/></svg></button>
+        <button type="button" class="fav-pager-btn" data-page="last" aria-label="Last page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5l7 7-7 7 M13 5l7 7-7 7"/></svg></button>
       </nav>`;
       host().querySelectorAll('[data-list-filter]').forEach(input => input.onchange = () => {listFilter = input.value; showPage(1);});
       host().querySelectorAll('[data-db-filter]').forEach(button => button.onclick = () => {databaseFilter = databaseFilter === button.dataset.dbFilter ? '' : button.dataset.dbFilter; showPage(1);});

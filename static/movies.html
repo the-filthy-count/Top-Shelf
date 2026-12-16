@@ -22,7 +22,7 @@ window.__FAV_SEARCH_TYPE = "movie";
      already applied. -->
 <script src="/static/theme-init.js?v=20260614c"></script>
 <link rel="stylesheet" href="/static/app-shell.css?v=20261128-icon-fit">
-<link rel="stylesheet" href="/static/library.css?v=20261003-discover-performer">
+<link rel="stylesheet" href="/static/library.css?v=20261216-pager">
 <script src="/static/ts-utils.js?v=20261213-filing-cycle"></script>
 <script src="/static/lib-entity-actions.js?v=20261127-loading-animation"></script>
 <script src="/static/popup-loader.js?v=20261214-profile-search"></script>
@@ -155,12 +155,14 @@ window.__FAV_SEARCH_TYPE = "movie";
     <div class="fav-scroll">
       <div class="fav-grid fav-grid--perf" id="favGrid"></div>
       <div class="fav-pager" id="favPager" style="display:none">
-        <button type="button" class="fav-pager-btn" id="favPagerFirst" title="First page" aria-label="First page">«</button>
-        <button type="button" class="fav-pager-btn" id="favPagerPrev" title="Previous page" aria-label="Previous page">‹</button>
-        <span class="fav-pager-state" id="favPagerState">Page 1 / 1</span>
-        <button type="button" class="fav-pager-btn" id="favPagerNext" title="Next page" aria-label="Next page">›</button>
-        <button type="button" class="fav-pager-btn" id="favPagerLast" title="Last page" aria-label="Last page">»</button>
-        <span class="fav-pager-meta" id="favPagerMeta"></span>
+        <button type="button" class="fav-pager-btn" id="favPagerFirst" title="First page" aria-label="First page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7 M20 5l-7 7 7 7"/></svg></button>
+        <button type="button" class="fav-pager-btn" id="favPagerPrev" title="Previous page" aria-label="Previous page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7"/></svg></button>
+        <span class="fav-pager-info" aria-live="polite" aria-atomic="true">
+          <span class="fav-pager-state" id="favPagerState">Page 1 / 1</span>
+          <span class="fav-pager-meta" id="favPagerMeta"></span>
+        </span>
+        <button type="button" class="fav-pager-btn" id="favPagerNext" title="Next page" aria-label="Next page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7"/></svg></button>
+        <button type="button" class="fav-pager-btn" id="favPagerLast" title="Last page" aria-label="Last page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5l7 7-7 7 M13 5l7 7-7 7"/></svg></button>
       </div>
       <!-- Search-tab host. Mounted by setView('search') — input + type
            pills at the top, fav-cell-style result tiles below. Reuses
@@ -408,7 +410,7 @@ window.__FAV_SEARCH_TYPE = "movie";
 </div>
 
 <script src="/static/poster-role-picker.js?v=20261207-crop-apply"></script>
-<script defer src="/static/favourites.js?v=27a53d89c021"></script>
+<script defer src="/static/favourites.js?v=20261216-pager"></script>
 <script defer src="/static/activity-banner.js?v=20261126-job-locks"></script>
 <script defer src="/static/app-shell.js?v=20261213-clean-headers"></script>
 <script>
