@@ -737,7 +737,28 @@ html[data-theme] body .ts-sidebar__version {
   background:var(--vhs-stripes) !important; border-top:0 !important; color:#fff !important;
   text-shadow:0 1px 2px #000, 0 0 3px #000;
 }
-.ts-sidebar__version::after {content:none;}
+@media (prefers-reduced-motion: no-preference) {
+  .ts-sidebar__version::after {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 48%;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(110deg, transparent 15%, #fff5 50%, transparent 85%);
+    opacity: 0;
+    transition: opacity 180ms ease-out;
+    animation: ts-version-sweep 1.5s linear infinite paused;
+  }
+  .ts-sidebar-loading .ts-sidebar__version::after {
+    opacity: 1;
+    animation-play-state: running;
+  }
+  @keyframes ts-version-sweep {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(210%); }
+  }
+}
 
 }
 

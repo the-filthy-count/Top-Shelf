@@ -1243,8 +1243,33 @@ function autoLevelPosterImage(img) {
     return false;
   }
 
+  // One indicator covers the initial page load and overlapping local requests.
+  // Delay it so cached responses never flash the sidebar.
+  let pending = 0;
+  let shimmerTimer;
+  function beginLoading() {
+    if (++pending === 1) {
+      shimmerTimer = setTimeout(() => {
+        document.documentElement.classList.add('ts-sidebar-loading');
+      }, 200);
+    }
+  }
+  function endLoading() {
+    if (--pending === 0) {
+      clearTimeout(shimmerTimer);
+      document.documentElement.classList.remove('ts-sidebar-loading');
+    }
+  }
+  if (document.readyState !== 'complete') {
+    beginLoading();
+    window.addEventListener('load', endLoading, { once: true });
+  }
+
   window.fetch = function (resource, init) {
-    return _origFetch(resource, init).then(function (res) {
+    const request = _origFetch(resource, init);
+    const local = _sameOrigin(resource);
+    if (local) beginLoading();
+    return request.then(function (res) {
       if (
         res.status === 401 &&
         !window._tsAuthRedirecting &&
@@ -1261,6 +1286,8 @@ function autoLevelPosterImage(img) {
         setTimeout(function () { window.location.replace('/login?next=' + nextUrl); }, 0);
       }
       return res;
+    }).finally(() => {
+      if (local) endLoading();
     });
   };
 })();
