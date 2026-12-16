@@ -311,6 +311,9 @@
     gap: 10px;
   }
   .home-section__title i { font-size: 20px; }
+  .home-add-performer { display: inline-flex; align-items: center; }
+  .home-add-performer:focus-visible { outline: 2px solid var(--vhs-yellow); outline-offset: 10px; }
+  .home-add-performer:hover .ts-icon-newstar { background-color: var(--vhs-orange); }
   .home-section__title .ts-icon-newstar {
     flex: none;
     margin-inline: .5em;
@@ -651,7 +654,9 @@
       <div class="home-section__header">
         <div class="home-section__title">
           <span>Discovered stars</span>
-          <i class="ts-icon-newstar" aria-hidden="true"></i>
+          <a class="home-add-performer" href="/stars?view=search" title="Add performer" aria-label="Add performer">
+            <i class="ts-icon-newstar" aria-hidden="true"></i>
+          </a>
         </div>
         <div id="homeDateOrder" class="home-section-mode-toggle" role="group" aria-label="Order downloaded scenes, movies and JAV">
           <button type="button" class="home-section-mode-btn" data-order="added" title="Recently added first" aria-label="Recently added first" aria-pressed="true"><i class="fa-solid fa-clock" aria-hidden="true"></i></button>
