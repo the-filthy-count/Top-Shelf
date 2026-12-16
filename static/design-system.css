@@ -738,25 +738,59 @@ html[data-theme] body .ts-sidebar__version {
   text-shadow:0 1px 2px #000, 0 0 3px #000;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .ts-sidebar__version { container-type: inline-size; }
+  /* One fixed block and four adjacent shadows interpolate colours together. */
   .ts-sidebar__version::after {
     content: "";
     position: absolute;
     inset: 0 auto 0 0;
-    width: 48%;
+    width: 20%;
     z-index: -1;
     pointer-events: none;
-    background: linear-gradient(110deg, transparent 15%, #fff5 50%, transparent 85%);
     opacity: 0;
     transition: opacity 180ms ease-out;
-    animation: ts-version-sweep 1.5s linear infinite paused;
+    animation: ts-version-colours 2.5s ease-in-out infinite paused;
   }
   .ts-sidebar-loading .ts-sidebar__version::after {
     opacity: 1;
     animation-play-state: running;
   }
-  @keyframes ts-version-sweep {
-    from { transform: translateX(-100%); }
-    to { transform: translateX(210%); }
+  @keyframes ts-version-colours {
+    0%, 100% {
+      background-color: var(--vhs-yellow);
+      box-shadow: 20cqw 0 var(--vhs-orange),
+                  40cqw 0 var(--vhs-red),
+                  60cqw 0 var(--vhs-crimson),
+                  80cqw 0 var(--vhs-plum);
+    }
+    20% {
+      background-color: var(--vhs-plum);
+      box-shadow: 20cqw 0 var(--vhs-yellow),
+                  40cqw 0 var(--vhs-orange),
+                  60cqw 0 var(--vhs-red),
+                  80cqw 0 var(--vhs-crimson);
+    }
+    40% {
+      background-color: var(--vhs-crimson);
+      box-shadow: 20cqw 0 var(--vhs-plum),
+                  40cqw 0 var(--vhs-yellow),
+                  60cqw 0 var(--vhs-orange),
+                  80cqw 0 var(--vhs-red);
+    }
+    60% {
+      background-color: var(--vhs-red);
+      box-shadow: 20cqw 0 var(--vhs-crimson),
+                  40cqw 0 var(--vhs-plum),
+                  60cqw 0 var(--vhs-yellow),
+                  80cqw 0 var(--vhs-orange);
+    }
+    80% {
+      background-color: var(--vhs-orange);
+      box-shadow: 20cqw 0 var(--vhs-red),
+                  40cqw 0 var(--vhs-crimson),
+                  60cqw 0 var(--vhs-plum),
+                  80cqw 0 var(--vhs-yellow);
+    }
   }
 }
 
