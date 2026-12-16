@@ -3806,7 +3806,8 @@
       } else {
         pager.style.display = 'flex';
         const statusEl = document.getElementById('stuLogoPagerStatus');
-        if (statusEl) statusEl.textContent = `Page ${_stuLogoPage + 1} of ${pages}`;
+        if (statusEl) statusEl.innerHTML = `<span>Page ${_stuLogoPage + 1} / ${pages}</span>
+          <span class="fav-pager-meta">${start + 1}–${end} of ${totalFiltered}</span>`;
         document.getElementById('stuLogoPagerFirst').disabled = _stuLogoPage === 0;
         document.getElementById('stuLogoPagerPrev').disabled = _stuLogoPage === 0;
         document.getElementById('stuLogoPagerNext').disabled = _stuLogoPage >= pages - 1;
@@ -4702,22 +4703,52 @@
     } catch (_) {}
   }
 
-  function _renderLogPagination() {
-    const el = document.getElementById('logPagination');
+  function renderHealthPager(id, page, pages, total, size, go) {
+    const el = document.getElementById(id);
     if (!el) return;
-    const pages = Math.max(1, Math.ceil(_logTotal / _LOG_PER_PAGE));
-    if (pages <= 1) { el.innerHTML = ''; return; }
-    let html = `<button class="h-page-btn" onclick="logLibReload(${_logPage - 1})" ${_logPage <= 1 ? 'disabled' : ''}>←</button>`;
-    const ws = 7;
-    let start = Math.max(1, _logPage - Math.floor(ws / 2));
-    let end = Math.min(pages, start + ws - 1);
-    if (end - start < ws - 1) start = Math.max(1, end - ws + 1);
-    if (start > 1) html += `<button class="h-page-btn" onclick="logLibReload(1)">1</button>${start > 2 ? '<span class="h-page-info">…</span>' : ''}`;
-    for (let i = start; i <= end; i++) html += `<button class="h-page-btn ${i === _logPage ? 'active' : ''}" onclick="logLibReload(${i})">${i}</button>`;
-    if (end < pages) html += `${end < pages - 1 ? '<span class="h-page-info">…</span>' : ''}<button class="h-page-btn" onclick="logLibReload(${pages})">${pages}</button>`;
-    html += `<button class="h-page-btn" onclick="logLibReload(${_logPage + 1})" ${_logPage >= pages ? 'disabled' : ''}>→</button>`;
-    html += `<span class="h-page-info">Page ${_logPage} of ${pages}</span>`;
-    el.innerHTML = html;
+    el.replaceChildren();
+    if (pages <= 1) return;
+    const button = (label, target, icon) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fav-pager-btn';
+      btn.title = label + ' page';
+      btn.setAttribute('aria-label', btn.title);
+      btn.disabled = target === page || target < 1 || target > pages;
+      btn.innerHTML = icon;
+      btn.onclick = () => go(target);
+      return btn;
+    };
+    const info = document.createElement('span');
+    info.className = 'fav-pager-info';
+    info.setAttribute('aria-live', 'polite');
+    const start = (page - 1) * size + 1;
+    info.innerHTML = `<span>Page <input class="page-jump" inputmode="numeric" aria-label="Go to page" title="Enter a page number" style="--digits:${String(pages).length + 1}ch"> / ${pages}</span>
+      <span class="fav-pager-meta">${start}–${Math.min(page * size, total)} of ${total}</span>`;
+    const jump = info.querySelector('input');
+    jump.value = page;
+    jump.onfocus = () => jump.select();
+    jump.onkeydown = e => {
+      if (e.key === 'Escape') jump.value = page;
+      if (e.key === 'Enter' || e.key === 'Escape') jump.blur();
+    };
+    jump.onchange = () => {
+      const target = Number(jump.value);
+      jump.value = page;
+      if (Number.isInteger(target) && target >= 1 && target <= pages && target !== page) go(target);
+    };
+    el.append(
+      button('First', 1, '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7 M20 5l-7 7 7 7"/></svg>'),
+      button('Previous', page - 1, '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7"/></svg>'),
+      info,
+      button('Next', page + 1, '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7"/></svg>'),
+      button('Last', pages, '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5l7 7-7 7 M13 5l7 7-7 7"/></svg>')
+    );
+  }
+
+  function _renderLogPagination() {
+    renderHealthPager('logPagination', _logPage, Math.ceil(_logTotal / _LOG_PER_PAGE),
+      _logTotal, _LOG_PER_PAGE, logLibReload);
   }
   // The old client-side `logFilterApply` was removed. It hid
   // non-matching lines via display:none, which made server-paginated
@@ -4835,27 +4866,13 @@
         }).join('');
         if (typeof enrichPerformerNames === 'function') enrichPerformerNames(tbody);
       }
-      histRenderPagination(d.page, d.pages);
+      renderHealthPager('historyPagination', d.page, d.pages, d.total, d.per_page, histGoPage);
     } catch(e) {
       document.getElementById('historyTableBody').innerHTML = `<tr><td colspan="8" class="empty">Error: ${e.message}</td></tr>`;
     }
   }
 
-  function histRenderPagination(page, pages) {
-    const el = document.getElementById('historyPagination');
-    if (pages <= 1) { el.innerHTML = ''; return; }
-    let html = `<button class="h-page-btn" onclick="histGoPage(${page-1})" ${page===1?'disabled':''}>←</button>`;
-    const ws = 7;
-    let start = Math.max(1, page - Math.floor(ws/2));
-    let end = Math.min(pages, start + ws - 1);
-    if (end - start < ws - 1) start = Math.max(1, end - ws + 1);
-    if (start > 1) html += `<button class="h-page-btn" onclick="histGoPage(1)">1</button>${start > 2 ? '<span class="h-page-info">…</span>' : ''}`;
-    for (let i = start; i <= end; i++) html += `<button class="h-page-btn ${i===page?'active':''}" onclick="histGoPage(${i})">${i}</button>`;
-    if (end < pages) html += `${end < pages-1 ? '<span class="h-page-info">…</span>' : ''}<button class="h-page-btn" onclick="histGoPage(${pages})">${pages}</button>`;
-    html += `<button class="h-page-btn" onclick="histGoPage(${page+1})" ${page===pages?'disabled':''}>→</button>`;
-    html += `<span class="h-page-info">Page ${page} of ${pages}</span>`;
-    el.innerHTML = html;
-  }
+
 
   function histGoPage(p) { _histPage = p; histLoadPage(); }
 

@@ -1725,7 +1725,8 @@
       pager.style.display = 'flex';
       const status = document.getElementById('queuePagerStatus');
       if (status) {
-        status.textContent = `Rows ${Math.floor(start / columns) + 1}–${Math.ceil(end / columns)} of ${totalRows} · page ${_queuePage + 1}/${pages}`;
+        status.innerHTML = `<span>Page ${_queuePage + 1} / ${pages}</span>
+          <span class="fav-pager-meta">Rows ${Math.floor(start / columns) + 1}–${Math.ceil(end / columns)} of ${totalRows}</span>`;
       }
       document.getElementById('queuePagerFirst').disabled = _queuePage === 0;
       document.getElementById('queuePagerPrev').disabled  = _queuePage === 0;

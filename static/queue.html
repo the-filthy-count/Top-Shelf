@@ -230,7 +230,7 @@
     display: block;
   }
   .queue-section .q-panel-title { font-family: var(--acid); font-size: var(--text-section); font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text); }
-  .queue-section .q-panel-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .queue-section .q-panel-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
   /* Scrollbar inherits global accent-themed style from app-shell.css?v=20261127-loading-animation */
   /* Queue row — grid mirrors the download bar aesthetic (status · logo ·
      title+meta · headshots · size · phash · actions) so both views feel
@@ -712,50 +712,6 @@
   /* Queue pager — sits under the rendered rows so jumping pages doesn't
      require a scroll-to-top. Buttons mirror the .btn-icon family so they
      feel native next to the row actions. */
-  .queue-section .q-pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 10px 14px;
-    border-top: 1px solid rgba(255,255,255,0.06);
-    font-family: var(--secs, "Impact Label Reversed", sans-serif);
-    font-size: var(--text-body);
-    letter-spacing: 0.02em;
-    color: var(--text);
-  }
-  .queue-section .q-pager-btn {
-    background: rgba(var(--panel-hi-rgb), 0.5);
-    border: 1px solid rgba(var(--brand-purple-rgb),0.18);
-    color: var(--text);
-    padding: 4px 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
-  }
-  .queue-section .q-pager-btn:hover:not(:disabled) {
-    border-color: rgba(var(--brand-purple-rgb),0.55);
-    color: var(--accent);
-  }
-  .queue-section .q-pager-btn:disabled {
-    opacity: 0.35;
-    cursor: default;
-  }
-  .queue-section .q-pager-status {
-    min-width: 120px;
-    text-align: center;
-    color: var(--dim);
-  }
-  .queue-section .q-pager-size {
-    background: rgba(var(--panel-hi-rgb), 0.5);
-    border: 1px solid rgba(var(--brand-purple-rgb),0.18);
-    color: var(--text);
-    padding: 3px 6px;
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: var(--text-small);
-    margin-left: 6px;
-  }
   .queue-section .qi-cell {
     display: flex;
     align-items: center;
@@ -2433,7 +2389,7 @@
    * status LED so they read distinct from folder tiles at a glance.
    * ------------------------------------------------------------- */
   .queue-section .q-panel-body {
-    padding: 4px 16px 14px !important;
+    padding: 4px 16px !important;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 14px;
@@ -3683,7 +3639,7 @@
   .ts-sidebar:has(#queueActivity) #tsActivityBanner [data-slot="pipeline"] { display: none; }
 </style>
 <link rel="stylesheet" href="/static/mobile.css?v=20261127-brand-size">
-<link rel="stylesheet" href="/static/design-system.css?v=20261214-grey-crumbs">
+<link rel="stylesheet" href="/static/design-system.css?v=20261216-shared-pager">
 <link rel="stylesheet" href="/static/ui-polish.css?v=20261127-compact-results">
 </head>
 <body class="ts-has-sidebar">
@@ -3814,13 +3770,15 @@
           <div id="queueChangesBody" aria-live="polite"></div>
         </section>
         <div class="q-panel-body" id="queueList"><div class="empty"><span class="loader loader--message" role="status" aria-label="Loading…"></span></div></div>
-        <div class="q-pager" id="queuePager" style="display:none">
-          <button type="button" class="q-pager-btn" id="queuePagerFirst" onclick="queuePagerGoto(0)" title="First page"><i class="fa-solid fa-angles-left"></i></button>
-          <button type="button" class="q-pager-btn" id="queuePagerPrev" onclick="queuePagerStep(-1)" title="Previous page"><i class="fa-solid fa-angle-left"></i></button>
-          <span class="q-pager-status" id="queuePagerStatus">Page 1 of 1</span>
-          <button type="button" class="q-pager-btn" id="queuePagerNext" onclick="queuePagerStep(1)" title="Next page"><i class="fa-solid fa-angle-right"></i></button>
-          <button type="button" class="q-pager-btn" id="queuePagerLast" onclick="queuePagerGoto(Infinity)" title="Last page"><i class="fa-solid fa-angles-right"></i></button>
-          <select class="q-pager-size" id="queuePagerSize" onchange="queuePagerSetSize(this.value)" title="Rows per page" aria-label="Rows per page">
+        <div class="pager-row" id="queuePager" style="display:none">
+          <div class="fav-pager">
+          <button type="button" class="fav-pager-btn" id="queuePagerFirst" onclick="queuePagerGoto(0)" title="First page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7 M20 5l-7 7 7 7"/></svg></button>
+          <button type="button" class="fav-pager-btn" id="queuePagerPrev" onclick="queuePagerStep(-1)" title="Previous page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7"/></svg></button>
+          <span class="fav-pager-info" id="queuePagerStatus" aria-live="polite"></span>
+          <button type="button" class="fav-pager-btn" id="queuePagerNext" onclick="queuePagerStep(1)" title="Next page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7"/></svg></button>
+          <button type="button" class="fav-pager-btn" id="queuePagerLast" onclick="queuePagerGoto(Infinity)" title="Last page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5l7 7-7 7 M13 5l7 7-7 7"/></svg></button>
+          </div>
+        <select class="field-input" id="queuePagerSize" onchange="queuePagerSetSize(this.value)" title="Rows per page" aria-label="Rows per page">
             <option value="1">1</option>
             <option value="2">2</option>
             <option value="3">3</option>
@@ -4286,7 +4244,7 @@
 <script defer src="/static/queue-history.js?v=20261127-loading-animation"></script>
 <script defer src="/static/queue-changes.js?v=1"></script>
 <script defer src="/static/vhs-backdrop.js?v=20261214"></script>
-<script defer src="/static/queue.js?v=20261214-folder-strip"></script>
+<script defer src="/static/queue.js?v=20261216-shared-pager"></script>
 
 <!-- Queue duplicates modal — same phash grouping / keeper rules as Library Health. -->
 <style>

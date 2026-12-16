@@ -1476,7 +1476,7 @@
     overflow-y: auto;
   }
   .lib-match-body {
-    padding: 12px 16px 16px;
+    padding: 12px 16px 4px;
     overflow-y: auto;
     flex: 1 1 0;
     min-height: 0;
@@ -1720,7 +1720,7 @@
    * No negative margin: parent panel uses overflow:hidden which clips the
    * left edge of cell content. */
   .history-lib-body {
-    flex: 1; min-height: 0; overflow: auto;
+    flex: 0 1 auto; min-height: 0; overflow: auto;
     margin: 0;
   }
   .history-lib-body table { width: 100%; border-collapse: collapse; table-layout: fixed; min-width: 800px; font-size: var(--text-small); }
@@ -1758,19 +1758,6 @@
   .history-lib-body .h-status-removed   { color: var(--dim); }
   .history-lib-body .h-td-dim { color: var(--dim); }
   .history-lib-body .h-source-tag { font-size: var(--text-small); color: var(--dim); padding: 2px 6px; border-radius: 3px; background: rgba(255,255,255,0.04); }
-  .history-lib-pagination {
-    display: flex; align-items: center; justify-content: center;
-    gap: 6px; padding: 10px 14px; border-top: 1px solid var(--border); flex-shrink: 0;
-  }
-  .history-lib-pagination .h-page-btn {
-    background: none; border: 1px solid var(--border); color: var(--dim);
-    padding: 4px 10px; border-radius: 5px; font-family: var(--acid); font-size: var(--text-body);
-    cursor: pointer; transition: all 0.15s; min-width: 30px; text-align: center;
-  }
-  .history-lib-pagination .h-page-btn:hover:not(:disabled) { border-color: var(--muted); color: var(--text); }
-  .history-lib-pagination .h-page-btn.active { border-color: var(--accent); color: var(--accent); }
-  .history-lib-pagination .h-page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
-  .history-lib-pagination .h-page-info { font-size: var(--text-small); color: var(--dim); padding: 0 6px; }
   .history-lib-search { background: var(--raised); border: 1px solid rgba(255,255,255,0.08); color: var(--text); padding: 6px 10px; border-radius: 5px; font-family: var(--mono); font-size: var(--text-small); outline: none; min-width: 140px; }
   .history-lib-search:focus { border-color: var(--accent); }
   .history-lib-purge-btn { background: rgba(248,113,113,0.08); border: 1px solid rgba(248,113,113,0.3); color: var(--red); padding: 4px 8px; border-radius: 5px; font-size: var(--text-body); cursor: pointer; transition: all 0.15s; }
@@ -1800,7 +1787,7 @@
     font-family: var(--mono); font-size: var(--text-small); line-height: 1.6;
     color: var(--text); overflow-y: auto; white-space: pre-wrap;
     word-break: break-all;
-    flex: 1; min-height: 0;
+    flex: 0 1 auto; min-height: 0;
     padding: 10px 14px;
     background: rgba(0,0,0,0.18);
   }
@@ -2107,9 +2094,9 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     gap: 12px;
-    padding: 12px 16px 16px;
+    padding: 12px 16px 4px;
     overflow-y: auto;
-    flex: 1;
+    flex: 0 1 auto;
     min-height: 0;
     align-content: start;
   }
@@ -2257,46 +2244,6 @@
     margin-top: 4px;
   }
   .stu-logo-section-head:first-child { margin-top: 0; }
-
-  /* Pager sits under the grid — matches the queue pager style in
-   * downloads.html so the visual vocabulary stays consistent. */
-  .stu-logo-pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 10px 14px;
-    border-top: 1px solid rgba(255, 255, 255, 0.06);
-    font-family: var(--secs, "Impact Label Reversed", sans-serif);
-    font-size: var(--text-body);
-    letter-spacing: 0.02em;
-    color: var(--text);
-  }
-  .stu-pager-btn {
-    background: rgba(var(--panel-hi-rgb), 0.5);
-    border: 1px solid rgba(var(--brand-purple-rgb), 0.18);
-    color: var(--text);
-    padding: 4px 10px;
-    border-radius: 6px;
-    cursor: pointer;
-    transition: border-color 0.15s, color 0.15s, background 0.15s;
-  }
-  .stu-pager-btn:hover:not(:disabled) {
-    border-color: rgba(var(--brand-purple-rgb), 0.55);
-    color: var(--accent);
-  }
-  .stu-pager-btn:disabled { opacity: 0.35; cursor: default; }
-  .stu-pager-status { min-width: 180px; text-align: center; color: var(--dim); }
-  .stu-pager-size {
-    background: rgba(var(--panel-hi-rgb), 0.5);
-    border: 1px solid rgba(var(--brand-purple-rgb), 0.18);
-    color: var(--text);
-    padding: 3px 6px;
-    border-radius: 6px;
-    font-family: inherit;
-    font-size: var(--text-small);
-    margin-left: 6px;
-  }
 
   /* Headshot / logo thumbs. Sized generously so they still look like
    * row anchors without using a negative-margin trick (which was
@@ -2495,7 +2442,7 @@
 
 </style>
 <link rel="stylesheet" href="/static/mobile.css?v=20261127-brand-size">
-<link rel="stylesheet" href="/static/design-system.css?v=20261214-profile-search">
+<link rel="stylesheet" href="/static/design-system.css?v=20261216-shared-pager">
 <link rel="stylesheet" href="/static/ui-polish.css?v=20261127-compact-results">
 </head>
 <body class="ts-has-sidebar">
@@ -2802,13 +2749,15 @@
     <div id="stuLogoGrid" class="stu-logo-grid">
       <div class="emb-empty"><span class="loader loader--message" role="status" aria-label="Loading…"></span></div>
     </div>
-    <div class="stu-logo-pager" id="stuLogoPager" style="display:none">
-      <button type="button" class="stu-pager-btn" id="stuLogoPagerFirst" onclick="stuLogoPagerGoto(0)" title="First page"><i class="fa-solid fa-angles-left"></i></button>
-      <button type="button" class="stu-pager-btn" id="stuLogoPagerPrev" onclick="stuLogoPagerStep(-1)" title="Previous page"><i class="fa-solid fa-angle-left"></i></button>
-      <span class="stu-pager-status" id="stuLogoPagerStatus">Page 1 of 1</span>
-      <button type="button" class="stu-pager-btn" id="stuLogoPagerNext" onclick="stuLogoPagerStep(1)" title="Next page"><i class="fa-solid fa-angle-right"></i></button>
-      <button type="button" class="stu-pager-btn" id="stuLogoPagerLast" onclick="stuLogoPagerGoto(Infinity)" title="Last page"><i class="fa-solid fa-angles-right"></i></button>
-      <select class="stu-pager-size" id="stuLogoPagerSize" onchange="stuLogoPagerSetSize(this.value)" title="Rows per page">
+    <div class="pager-row" id="stuLogoPager" style="display:none">
+      <div class="fav-pager">
+          <button type="button" class="fav-pager-btn" id="stuLogoPagerFirst" onclick="stuLogoPagerGoto(0)" title="First page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M11 5l-7 7 7 7 M20 5l-7 7 7 7"/></svg></button>
+      <button type="button" class="fav-pager-btn" id="stuLogoPagerPrev" onclick="stuLogoPagerStep(-1)" title="Previous page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M15.5 5l-7 7 7 7"/></svg></button>
+      <span class="fav-pager-info" id="stuLogoPagerStatus" aria-live="polite"></span>
+      <button type="button" class="fav-pager-btn" id="stuLogoPagerNext" onclick="stuLogoPagerStep(1)" title="Next page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 5l7 7-7 7"/></svg></button>
+      <button type="button" class="fav-pager-btn" id="stuLogoPagerLast" onclick="stuLogoPagerGoto(Infinity)" title="Last page"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5l7 7-7 7 M13 5l7 7-7 7"/></svg></button>
+      </div>
+        <select class="field-input" id="stuLogoPagerSize" onchange="stuLogoPagerSetSize(this.value)" title="Rows per page">
         <option value="50">50</option>
         <option value="100">100</option>
         <option value="200">200</option>
@@ -2921,7 +2870,7 @@
       <button class="btn-secondary" onclick="logLibClear()" title="Clear log" style="border:1px solid rgba(var(--brand-purple-rgb),0.4);color:var(--red);padding:5px 10px;border-radius:6px;background:rgba(var(--brand-purple-rgb),0.35);cursor:pointer;font-size:var(--text-body);transition:border-color 0.15s,background 0.15s"><i class="fa-solid fa-trash"></i></button>
     </div>
     <div class="log-lib-body" id="logLibBody"><div style="color:var(--dim)"><span class="loader loader--message" role="status" aria-label="Loading…"></span></div></div>
-    <div class="history-lib-pagination" id="logPagination" style="border-top:1px solid rgba(255,255,255,0.06)"></div>
+    <div class="history-lib-pagination fav-pager" id="logPagination"></div>
   </div>
 
   <!-- ===== History Panel ===== -->
@@ -2962,7 +2911,7 @@
         <tbody id="historyTableBody"><tr><td colspan="8" class="empty"><span class="loader loader--message" role="status" aria-label="Loading…"></span></td></tr></tbody>
       </table>
     </div>
-    <div class="history-lib-pagination" id="historyPagination"></div>
+    <div class="history-lib-pagination fav-pager" id="historyPagination"></div>
   </div>
 
   <div class="lib-match-modal" id="libMatchModal" aria-hidden="true">
@@ -3117,7 +3066,7 @@
 
 <script src="/static/ts-help.js?v=20260529"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-<script defer src="/static/health.js?v=20261216-dated-copies"></script>
+<script defer src="/static/health.js?v=20261216-shared-pager"></script>
 
 <!-- About / Version modal -->
 <div class="modal-overlay" id="aboutModal" onclick="if(event.target===this)closeAboutModal()">
