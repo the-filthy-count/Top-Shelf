@@ -73,7 +73,7 @@
     },
     duplicates: {
       title: 'Duplicates',
-      sub: 'Groups share the same perceptual hash (phash). The app recommends a keeper by resolution, file size, and filename. Use Compare for frames and filing metadata, the brain actions for a quick resolve or Auto-resolve all (low-confidence groups are skipped for manual review). The dice control ignores a group: it drops out of the duplicate count and is skipped by bulk auto-resolve until you turn ignore off.',
+      sub: 'Groups share the same perceptual hash (phash). The app recommends a keeper by resolution, file size, and filename. Use Compare for frames and filing metadata, the brain actions for a quick resolve or Auto-resolve all (for tied copies differing only by episode date, the earlier date wins after byte-for-byte verification). The dice control ignores a group: it drops out of the duplicate count and is skipped by bulk auto-resolve until you turn ignore off.',
     },
     orphaned: {
       title: 'Orphaned filing history',
@@ -1125,10 +1125,10 @@
     const est = dupAutoResolveEstimate();
     const gb = est.bytes > 0 ? (est.bytes / (1024 * 1024 * 1024)).toFixed(1) : '0';
     return `<div id="dupAutoConfirm" class="dup-auto-confirm" style="display:none">
-      <p style="margin:0 0 8px">Auto-resolve will keep the recommended file in each group and delete all others.</p>
+      <p style="margin:0 0 8px">Auto-resolve permanently deletes non-keepers. For tied pairs differing only by episode date, it keeps the earlier date only if the videos are byte-for-byte identical.</p>
       <p style="margin:0 0 12px;color:var(--dim)">
         ${est.resolveGroups} groups · ~${gb} GB freed<br>
-        ${est.low} low-confidence group(s) will be skipped
+        ${est.low} tied group(s) · unverified ties stay in review
       </p>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button type="button" class="btn-dup-auto-cancel" id="dupAutoCancel" title="Cancel" aria-label="Cancel"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>

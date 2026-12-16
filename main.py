@@ -6,6 +6,7 @@ Run with:
 """
 
 from app.integrations import database_http
+from app.core.dated_duplicates import earlier_copy, identical_videos
 from app.core.performer_creation import NameInUse, check_folder_name, reserve_folder, identify_show, preserve_name
 from contextvars import ContextVar
 from app.integrations.tpdb_paging import get_list as _tpdb_get_list
@@ -3695,7 +3696,7 @@ def _duplicate_delete_one_library_video(dest: str, *, permanent: bool = False) -
 
 
 def _duplicate_resolve_non_keepers(
-    keep_path: str, delete_paths: list[str], *, clear_pending_keeper_id: int | None
+    keep_path: str, delete_paths: list[str], *, clear_pending_keeper_id: int | None, verify_pair: bool = False
 ) -> dict:
     """Shared resolve: delete non-keepers, optionally clear pending on keeper. Returns freed_bytes."""
     roots = _health_library_roots()
@@ -3710,6 +3711,12 @@ def _duplicate_resolve_non_keepers(
     if not keeper.is_file():
         return {"ok": False, "error": "Keeper file is missing", "freed_bytes": 0}
     keeper_signature = db.media_file_signature(keeper)
+    if verify_pair:
+        if len(delete_paths) != 1:
+            return {"ok": False, "error": "Expected one duplicate"}
+        _health_assert_path_under_roots(delete_paths[0], roots)
+        if not identical_videos(Path(kp), Path(delete_paths[0]), db.media_file_signature):
+            return {"ok": False, "error": "Identical copies could not be verified"}
     freed = 0
     seen: set[str] = set()
     for raw in delete_paths:
@@ -3835,7 +3842,22 @@ def _run_dup_resolve_all_job() -> None:
             if len(enriched) < 2:
                 continue
             rec = _duplicate_recommend(enriched)
-            if rec.get("confidence") == "low":
+            tied = rec.get("confidence") == "low"
+            keeper = earlier_copy(enriched) if tied else rec.get("keeper")
+            kpath = (keeper or {}).get("destination", "").strip()
+            to_del = [f["destination"] for f in enriched if f["destination"] != kpath]
+            r = {}
+            if kpath and to_del:
+                kid = keeper.get("id")
+                try:
+                    r = _duplicate_resolve_non_keepers(
+                        kpath, to_del,
+                        clear_pending_keeper_id=int(kid) if kid is not None else None,
+                        verify_pair=tied,
+                    )
+                except (ValueError, OSError) as exc:
+                    emit(f"Duplicate cleanup skipped: {exc}")
+            if not r.get("ok"):
                 skipped_n += 1
                 ids = [int(r["id"]) for r in files_raw if r.get("id") is not None]
                 db.library_files_mark_duplicate_pending(ids)
@@ -3849,27 +3871,11 @@ def _run_dup_resolve_all_job() -> None:
                     _dup_resolve_status["skipped"] = skipped_n
                     _dup_resolve_status["resolved"] = resolved_n
                 continue
-            keeper = rec.get("keeper") or {}
-            kpath = (keeper.get("destination") or "").strip()
-            if not kpath:
-                continue
-            to_del = [
-                (f.get("destination") or "").strip()
-                for f in enriched
-                if (f.get("destination") or "").strip() != kpath
-            ]
-            kid = keeper.get("id")
-            r = _duplicate_resolve_non_keepers(
-                kpath,
-                to_del,
-                clear_pending_keeper_id=int(kid) if kid is not None else None,
-            )
-            if r.get("ok"):
-                resolved_n += 1
-                freed_total += int(r.get("freed_bytes") or 0)
-                with _dup_resolve_lock:
-                    _dup_resolve_status["resolved"] = resolved_n
-                    _dup_resolve_status["skipped"] = skipped_n
+            resolved_n += 1
+            freed_total += int(r.get("freed_bytes") or 0)
+            with _dup_resolve_lock:
+                _dup_resolve_status["resolved"] = resolved_n
+                _dup_resolve_status["skipped"] = skipped_n
         result = {
             "resolved": resolved_n,
             "freed_bytes": freed_total,
