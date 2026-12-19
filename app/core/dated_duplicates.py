@@ -6,15 +6,22 @@ import re
 _DATE = re.compile(r' - S(\d{4})E(\d{4}) - ', re.I)
 
 
+def _scope(path):
+    folder = path.parent
+    if re.fullmatch(r'Season [0-9]{4}', folder.name, re.I):
+        return folder.parent
+    return folder
+
+
 def earlier_copy(files):
-    """Only consider a pair in one directory differing solely by date."""
+    """Compare dated copies within one show, including sibling seasons."""
     if len(files) != 2:
         return None
     first, second = files
     if not first.get('size_bytes') or first['size_bytes'] != second.get('size_bytes'):
         return None
     paths = [Path(f['destination']) for f in files]
-    if paths[0].parent != paths[1].parent:
+    if _scope(paths[0]) != _scope(paths[1]):
         return None
     names = [p.name for p in paths]
     if _DATE.sub(' - DATE - ', names[0]) != _DATE.sub(' - DATE - ', names[1]):
@@ -31,6 +38,11 @@ def earlier_copy(files):
     if dates[0] == dates[1]:
         return None
     return first if dates[0] < dates[1] else second
+
+
+def episode_order(row):
+    match = _DATE.search(Path(row['destination']).name)
+    return match.groups() if match else ('', '')
 
 
 def identical_videos(keeper, other, signature):

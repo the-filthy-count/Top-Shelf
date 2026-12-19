@@ -1125,10 +1125,10 @@
     const est = dupAutoResolveEstimate();
     const gb = est.bytes > 0 ? (est.bytes / (1024 * 1024 * 1024)).toFixed(1) : '0';
     return `<div id="dupAutoConfirm" class="dup-auto-confirm" style="display:none">
-      <p style="margin:0 0 8px">Auto-resolve permanently deletes non-keepers. For tied pairs differing only by episode date, it keeps the earlier date only if the videos are byte-for-byte identical.</p>
+      <p style="margin:0 0 8px">Auto-resolve permanently deletes non-keepers. For tied copies across seasons of the same show, it keeps the earliest episode date after comparing the videos byte for byte. Other cuts stay in review.</p>
       <p style="margin:0 0 12px;color:var(--dim)">
-        ${est.resolveGroups} groups · ~${gb} GB freed<br>
-        ${est.low} tied group(s) · unverified ties stay in review
+        ${est.resolveGroups} groups with a recommended keeper · ~${gb} GB estimated<br>
+        ${est.low} tied group(s) to check separately · savings excluded from estimate
       </p>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button type="button" class="btn-dup-auto-cancel" id="dupAutoCancel" title="Cancel" aria-label="Cancel"><i class="fa-solid fa-xmark" aria-hidden="true"></i></button>

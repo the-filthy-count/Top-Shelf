@@ -6,7 +6,7 @@ Run with:
 """
 
 from app.integrations import database_http
-from app.core.dated_duplicates import earlier_copy, identical_videos
+from app.core.dated_duplicates import earlier_copy, episode_order, identical_videos
 from app.core.performer_creation import NameInUse, check_folder_name, reserve_folder, identify_show, preserve_name
 from contextvars import ContextVar
 from app.integrations.tpdb_paging import get_list as _tpdb_get_list
@@ -3843,23 +3843,48 @@ def _run_dup_resolve_all_job() -> None:
                 continue
             rec = _duplicate_recommend(enriched)
             tied = rec.get("confidence") == "low"
-            keeper = earlier_copy(enriched) if tied else rec.get("keeper")
-            kpath = (keeper or {}).get("destination", "").strip()
-            to_del = [f["destination"] for f in enriched if f["destination"] != kpath]
-            r = {}
-            if kpath and to_del:
-                kid = keeper.get("id")
-                try:
-                    r = _duplicate_resolve_non_keepers(
-                        kpath, to_del,
-                        clear_pending_keeper_id=int(kid) if kid is not None else None,
-                        verify_pair=tied,
-                    )
-                except (ValueError, OSError) as exc:
-                    emit(f"Duplicate cleanup skipped: {exc}")
+            if tied:
+                # A pHash can contain several cuts. Compare each candidate
+                # only with older files that are still present.
+                survivors = []
+                for candidate in sorted(enriched, key=episode_order):
+                    for old in survivors:
+                        if earlier_copy([old, candidate]) is not old:
+                            continue
+                        try:
+                            outcome = _duplicate_resolve_non_keepers(
+                                old["destination"], [candidate["destination"]],
+                                clear_pending_keeper_id=None, verify_pair=True,
+                            )
+                        except (ValueError, OSError) as exc:
+                            emit(f"Duplicate cleanup skipped: {exc}")
+                            continue
+                        if outcome.get("ok"):
+                            freed_total += int(outcome.get("freed_bytes") or 0)
+                            break
+                    else:
+                        survivors.append(candidate)
+                enriched = survivors
+                if len(survivors) == 1 and survivors[0].get("id") is not None:
+                    db.library_files_clear_duplicate_pending(int(survivors[0]["id"]))
+                r = {"ok": len(survivors) == 1}
+            else:
+                keeper = rec.get("keeper") or {}
+                kpath = (keeper.get("destination") or "").strip()
+                to_del = [f["destination"] for f in enriched if f["destination"] != kpath]
+                r = {}
+                if kpath and to_del:
+                    kid = keeper.get("id")
+                    try:
+                        r = _duplicate_resolve_non_keepers(
+                            kpath, to_del,
+                            clear_pending_keeper_id=int(kid) if kid is not None else None,
+                        )
+                    except (ValueError, OSError) as exc:
+                        emit(f"Duplicate cleanup skipped: {exc}")
             if not r.get("ok"):
                 skipped_n += 1
-                ids = [int(r["id"]) for r in files_raw if r.get("id") is not None]
+                ids = [int(f["id"]) for f in enriched if f.get("id") is not None]
                 db.library_files_mark_duplicate_pending(ids)
                 skipped_groups.append(
                     {
