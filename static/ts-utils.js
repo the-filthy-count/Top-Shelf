@@ -383,6 +383,8 @@ window.performerLinkAttrs = function (name, opts = {}) {
   if (opts.gender && !window.performerLinkAllowed(opts.gender)) return '';
   const parts = ['data-performer-link'];
   parts.push(`data-name="${esc(name)}"`);
+  if (opts.fansdbId)     parts.push(`data-fansdb-id="${esc(opts.fansdbId)}"`);
+  if (opts.javstashId)   parts.push(`data-javstash-id="${esc(opts.javstashId)}"`);
   if (opts.stashId)      parts.push(`data-stash-id="${esc(opts.stashId)}"`);
   if (opts.libraryRowId) parts.push(`data-library-row-id="${esc(opts.libraryRowId)}"`);
   if (opts.tpdbId)       parts.push(`data-tpdb-id="${esc(opts.tpdbId)}"`);

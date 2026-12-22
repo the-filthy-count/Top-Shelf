@@ -875,7 +875,9 @@
                   const attrs = window.performerLinkAttrs(o.name || '', {
                     record: o,
                     gender: o.gender,
-                    stashId: stashId,
+                    stashId: ['fansdb', 'javstash'].includes(sceneSrc) ? undefined : stashId,
+                    fansdbId: sceneSrc === 'fansdb' ? stashId : undefined,
+                    javstashId: sceneSrc === 'javstash' ? stashId : undefined,
                     tpdbId: tpdbId,
                   });
                   // Star is in the user's library when the raw name (or
@@ -1792,7 +1794,9 @@
               const attrs = window.performerLinkAttrs(nm, {
                 record: o,
                 gender: g,
-                stashId: stashId || undefined,
+                stashId: ['fansdb', 'javstash'].includes(sceneSrc) ? undefined : stashId,
+                fansdbId: sceneSrc === 'fansdb' ? stashId : undefined,
+                javstashId: sceneSrc === 'javstash' ? stashId : undefined,
                 tpdbId: tpdbId || undefined,
               });
               const cls = attrs ? ' class="perf-name-link"' : '';
@@ -2313,9 +2317,11 @@
           const tpdbId = o.tpdb_id || ((sceneSrc.includes('tpdb') || sceneSrc === 'feed') ? (o.id || o._id || '') : '');
           const stashId = (sceneSrc === 'stashdb' || sceneSrc === 'fansdb' || sceneSrc === 'javstash') ? (o.id || o.stash_id || '') : (o.stash_id || '');
           const attrs = window.performerLinkAttrs(o.name || '', {
-                    record: o,
+            record: o,
             gender: o.gender,
-            stashId: stashId,
+            stashId: ['fansdb', 'javstash'].includes(sceneSrc) ? undefined : stashId,
+            fansdbId: sceneSrc === 'fansdb' ? stashId : undefined,
+            javstashId: sceneSrc === 'javstash' ? stashId : undefined,
             tpdbId: tpdbId,
           });
           return `<span class="movie-perf-tag${attrs ? ' perf-name-link' : ''}"${attrs ? ' ' + attrs : ''}>${esc(nm)}${genderBadge(o.gender)}</span>`;

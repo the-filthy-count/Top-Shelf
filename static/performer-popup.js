@@ -822,7 +822,10 @@
       const r = await fetch('/api/performer/popup?' + params.toString(), { credentials: 'same-origin', signal: controller.signal });
       data = await r.json();
       if (!r.ok || data.error) throw new Error(data.error || 'Load failed');
-      if (data.is_stub) throw new Error('No performer details were returned by the source database. Please retry.');
+      if (data.is_stub) {
+        const source = opts.tpdbId ? 'ThePornDB' : opts.fansdbId ? 'FansDB' : opts.javstashId ? 'JAVStash' : opts.stashId ? 'StashDB' : 'the configured databases';
+        throw new Error('No performer details returned by ' + source + ' for ' + (opts.name || 'this performer') + '. Please retry.');
+      }
       if (_popupLoadController !== controller) return;
     } catch (e) {
       if (_popupLoadController !== controller) return;
@@ -2855,6 +2858,8 @@
       stashId: el.dataset.stashId || null,
       libraryRowId: el.dataset.libraryRowId ? parseInt(el.dataset.libraryRowId, 10) : null,
       tpdbId: el.dataset.tpdbId || null,
+      fansdbId: el.dataset.fansdbId || null,
+      javstashId: el.dataset.javstashId || null,
       name: el.dataset.name || el.textContent.trim() || null,
     };
     // Keep Discover's record overlay mounted beneath the performer.
