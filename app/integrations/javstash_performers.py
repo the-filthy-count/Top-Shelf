@@ -53,7 +53,7 @@ def _query(endpoint, key, name, strict, alternatives, birthdate):
     fields = []
     for i, (field, value) in enumerate(terms):
         alias = f'hits{i}'
-        variables[alias] = {field: value, 'page': 1, 'per_page': 40 if strict else 10}
+        variables[alias] = {field: value, 'page': 1, 'per_page': 100 if field == 'birthdate' else 40 if strict else 10}
         fields.append(f'{alias}: queryPerformers(input: ${alias}) {{ performers {{ id name gender aliases images {{ url }} }} }}')
     params = ', '.join(f'${alias}: PerformerQueryInput!' for alias in variables)
     response = database_http.post(endpoint, headers={'ApiKey': key.strip()}, timeout=10,

@@ -26,6 +26,19 @@ class PerformerLookupTests(unittest.TestCase):
         self.assertEqual(payload['variables']['hits2']['name'], 'Example Name')
         self.assertEqual(payload['variables']['hits3']['alias'], 'Example Name')
 
+    def test_birthdate_lookup_checks_beyond_first_ten_candidates(self, post):
+        uid = '344b3f35-2760-4398-9d7d-914574883bfb'
+        target = {'id': uid, 'name': '瀬戸愛莉', 'aliases': ['Airi Seto', 'Seto Airi']}
+        unrelated = [{'id': str(i), 'name': 'Other', 'aliases': []} for i in range(60)]
+        def respond(url, **kwargs):
+            from unittest.mock import Mock
+            rows = unrelated + [target]
+            data = {field: {'performers': rows[:args['per_page']] if 'birthdate' in args else []}
+                    for field, args in kwargs['json']['variables'].items()}
+            return Mock(json=lambda: {'data': data})
+        post.side_effect = respond
+        self.assertEqual(jav.lookup(URL, 'key', 'Airi Seto', birthdate='1994-11-30'), [target])
+
     def test_failure_survives_unrelated_success_until_valid_empty_result(self, post):
         settings = {'api_key_javstash': 'key'}
         response = post.return_value
