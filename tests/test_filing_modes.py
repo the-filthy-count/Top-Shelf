@@ -77,13 +77,14 @@ class FilingModeTests(unittest.TestCase):
         self.assertEqual(modes.presort_performer_guard(db, video, 'hash')['id'], self.star)
         self.assertIsNone(modes.presort_performer_guard(db, self.video('Unknown'), 'auto'))
 
-    def test_cast_identity_uses_ids_then_exact_aliases(self):
-        target = {'folder_name': 'Example', 'match_stashdb_id': 'expected', 'aliases_json': '["Known Alias"]'}
+    def test_cast_identity_uses_ids_then_primary_names(self):
+        target = {'folder_name': 'Example', 'match_stashdb_id': 'expected', 'match_stashdb_name': 'Provider Name', 'aliases_json': '["Known Alias"]'}
         def contains(person):
             return modes.scene_contains_performer({'performers':[{'performer':person}]}, 'StashDB', target)
         self.assertTrue(contains({'id':'expected', 'name':'Renamed'}))
         self.assertFalse(contains({'id':'different', 'name':'Example'}))
-        self.assertTrue(contains({'name':'Known Alias'}))
+        self.assertTrue(contains({'name':'Provider Name'}))
+        self.assertFalse(contains({'name':'Known Alias'}))
         self.assertFalse(contains({'name':'Example Two'}))
         self.assertFalse(modes.scene_contains_performer({'performers':[]}, 'StashDB', target))
 

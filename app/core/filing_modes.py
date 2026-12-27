@@ -208,16 +208,13 @@ def presort_performer_guard(db, video, mode=None):
 
 
 def scene_contains_performer(scene, source, target):
-    """Provider IDs take precedence; otherwise compare exact normalized names/aliases."""
+    """Provider IDs take precedence; otherwise compare primary names."""
     from app.core.video_matching.decisions import normal
     provider = str(source).lower()
     expected_id = str(target.get('match_' + provider + '_id') or '')
     names = [target.get('folder_name')]
-    names += [target.get('match_' + key + '_name') for key in ('tpdb', 'stashdb', 'fansdb', 'javstash')]
-    try:
-        names += json.loads(target.get('aliases_json') or '[]')
-    except (ValueError, TypeError):
-        pass
+    names += [target.get('match_' + key + '_name') for key in ('tpdb', 'stashdb', 'fansdb', 'javstash', 'tmdb')
+              if target.get('match_' + key + '_id')]
     wanted = {normal(n) for n in names if isinstance(n, str) and n.strip()}
     for entry in scene.get('performers') or []:
         if not isinstance(entry, dict):
@@ -228,9 +225,6 @@ def scene_contains_performer(scene, source, target):
             if expected_id == actual_id:
                 return True
             continue
-        aliases = performer.get('aliases') or []
-        if isinstance(aliases, str):
-            aliases = [aliases]
-        if wanted & {normal(n) for n in [performer.get('name'), *aliases] if isinstance(n, str) and n.strip()}:
+        if normal(performer.get('name')) in wanted:
             return True
     return False

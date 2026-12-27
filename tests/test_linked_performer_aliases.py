@@ -36,6 +36,23 @@ class LinkedAliasesTests(unittest.TestCase):
             self.assertEqual(db._library_guess_from_release_name('Poppy Palmers - Arrangement.mp4',*indexes)['performers'],['Strawberry Poppy'])
         c.close()
 
+    def test_automatic_parser_index_uses_only_linked_primary_names(self):
+        c = sqlite3.connect(':memory:')
+        self.addCleanup(c.close)
+        c.row_factory = sqlite3.Row
+        c.execute('CREATE TABLE studio_logos(name, slug, logo_path)')
+        sources = ('tpdb', 'stashdb', 'fansdb', 'javstash', 'tmdb')
+        columns = ','.join(f'match_{source}_{field}' for source in sources for field in ('id', 'name'))
+        c.execute(f'CREATE TABLE favourite_entities(id, kind, folder_name, aliases_json, {columns})')
+        c.execute("""INSERT INTO favourite_entities
+            (id, kind, folder_name, aliases_json, match_javstash_id, match_javstash_name, match_tpdb_name)
+            VALUES (1, 'performer', 'Local Name', '["Alias Only"]', 'uid', 'Provider Name', 'Stale Name')""")
+        with patch.object(db, 'get_conn', return_value=c):
+            indexes = db._build_library_match_indexes(primary_only=True)
+        for title, expected in [('Local Name', ['Local Name']), ('Provider Name', ['Local Name']),
+                                ('Alias Only', []), ('Stale Name', [])]:
+            self.assertEqual(db._library_guess_from_release_name(title + ' - scene.mp4', *indexes)['performers'], expected)
+
     def test_stashbox_detail_query_supplies_identity_for_alias_sync(self):
         import ast
         from pathlib import Path

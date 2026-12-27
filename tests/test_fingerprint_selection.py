@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import Mock
-from app.core.fingerprint_selection import distance, select_scene, save_review
+from app.core.fingerprint_selection import distance, select_scene, save_review, primary_cast_matches
 
 HASH = '0000000000000000'
 def scene(sid, hash, algorithm='PHASH'):
@@ -8,6 +8,17 @@ def scene(sid, hash, algorithm='PHASH'):
             'fingerprints':[{'algorithm':algorithm,'hash':hash}]}
 
 class FingerprintSelectionTests(unittest.TestCase):
+    def test_automatic_cast_uses_primary_names_and_linked_ids(self):
+        candidate = {'performers': [{'performer': {
+            'id': 'db-id', 'name': 'Provider Name', 'aliases': ['Alias Only'],
+        }}]}
+        self.assertFalse(primary_cast_matches(candidate, ['Alias Only'], 'StashDB', {}))
+        self.assertTrue(primary_cast_matches(candidate, ['Provider Name'], 'StashDB', {}))
+        self.assertTrue(primary_cast_matches(candidate, ['Local Name'], 'StashDB',
+                                            {'Local Name': {'StashDB': {'db-id'}}}))
+        self.assertFalse(primary_cast_matches(candidate, ['Provider Name'], 'StashDB',
+                                             {'Provider Name': {'StashDB': {'wrong-id'}}}))
+
     def test_closest_not_first_and_near_still_eligible(self):
         far=scene('far','00000000000000ff');near=scene('near','0000000000000003')
         self.assertIs(select_scene([far,near],HASH),near)

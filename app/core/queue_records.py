@@ -175,7 +175,7 @@ def save(filename, file_id, fields, revision, reset=False):
 
 def saved_ids(record):
     return {p['name']: {source: {value} for source, value in p.get('source_ids', {}).items()}
-            for p in record['performer_links']}
+            for p in record.get('performer_links', [])}
 
 
 def observe_media(filename, video, codec=None, width=None, height=None, duration=None):

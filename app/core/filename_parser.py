@@ -12,11 +12,11 @@ def cache_signature(settings, *, library_indexes=None, studio_logos=None):
     import json
     import database as db
     inputs = {
-        'filing_tag_rules': 1,
+        'filing_tag_rules': 2,
         'settings': {key: settings.get(key, '') for key in (
             'filename_patterns', 'filename_strip_words',
             'site_abbreviations', 'site_rename_map')},
-        'indexes': db._build_library_match_indexes() if library_indexes is None else library_indexes,
+        'indexes': db._build_library_match_indexes(primary_only=True) if library_indexes is None else library_indexes,
         'logos': sorted((row.get('name') or '', row.get('slug') or '')
                         for row in (db.studio_logo_list_all() if studio_logos is None else studio_logos)),
     }
@@ -161,7 +161,7 @@ def parse_filename(filename, settings, *, library_indexes=None, studio_logos=Non
     path = Path(filename)
     import database as db
     if library_indexes is None:
-        library_indexes = db._build_library_match_indexes()
+        library_indexes = db._build_library_match_indexes(primary_only=True)
     normalize = lambda value: ''.join(c for c in str(value).casefold() if c.isalnum())
     # Only leading, recognised labels are filing metadata; bracketed title
     # content and release labels elsewhere must remain untouched.
@@ -204,7 +204,7 @@ def parse_filename(filename, settings, *, library_indexes=None, studio_logos=Non
     structured = bool(parsed['site'] or parsed['performers']) and not folder_tag
     title = parsed['title'] if structured else library_title
     studio = studio or (parsed['site'] if structured else '')
-    performers = cast or ([n.strip() for n in parsed['performers'].split(',') if n.strip()] if structured else [])
+    performers = cast
     for name in (sorted([*performers, studio, parsed['site']], key=len, reverse=True) if structured else []):
         letters = [c for c in name.casefold() if c.isalnum()]
         if letters:

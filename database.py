@@ -5140,7 +5140,7 @@ def _library_guess_from_release_name(
     return {"studio": studio, "performers": perfs}
 
 
-def _build_library_match_indexes() -> tuple[list[tuple[str, str]], list[tuple[tuple[str, ...], str, int]]]:
+def _build_library_match_indexes(*, primary_only=False) -> tuple[list[tuple[str, str]], list[tuple[tuple[str, ...], str, int]]]:
     """Build indexes for studio (alnum prefix) and performer (token
     subsequence) matching over downloads lacking a filed record.
 
@@ -5222,10 +5222,11 @@ def _build_library_match_indexes() -> tuple[list[tuple[str, str]], list[tuple[tu
             for a in aliases or []:
                 if isinstance(a, str):
                     _push_studio(a, folder_name)
+        primary_sources = ('tpdb', 'stashdb', 'fansdb', 'javstash', 'tmdb')
+        primary_columns = ', '.join(f'match_{source}_{field}' for source in primary_sources for field in ('id', 'name'))
+        columns = primary_columns if primary_only else 'match_tpdb_name, match_stashdb_name, match_fansdb_name'
         for r in conn.execute(
-            "SELECT id, folder_name, aliases_json, "
-            "match_tpdb_name, match_stashdb_name, match_fansdb_name "
-            "FROM favourite_entities WHERE kind='performer'"
+            f"SELECT id, folder_name, aliases_json, {columns} FROM favourite_entities WHERE kind='performer'"
         ).fetchall():
             folder_name = (r["folder_name"] or "").strip()
             if not folder_name:
@@ -5249,6 +5250,11 @@ def _build_library_match_indexes() -> tuple[list[tuple[str, str]], list[tuple[tu
             # single-token folder ("Christian") is the user's explicit
             # choice; we trust it even if it risks first-name collisions.
             _push(folder_name, tier=0)
+            if primary_only:
+                for source in primary_sources:
+                    if (r[f'match_{source}_id'] or '').strip():
+                        _push(r[f'match_{source}_name'], tier=1)
+                continue
             # Linked database names also participate in exact matching.
             for field in ("match_tpdb_name", "match_stashdb_name", "match_fansdb_name"):
                 _push((r[field] or "").strip(), tier=1, alias_safe=True)
@@ -5272,11 +5278,12 @@ def _build_library_match_indexes() -> tuple[list[tuple[str, str]], list[tuple[tu
     for tokens, _, row_id, tier in perf_idx_raw:
         if tier == 0:
             primary_owners.setdefault("".join(tokens), set()).add(row_id)
-    perf_idx_raw = [
-        item for item in perf_idx_raw
-        if len(primary_owners.get("".join(item[0]), set())) != 1
-        or item[2] in primary_owners["".join(item[0])]
-    ]
+    if not primary_only:
+        perf_idx_raw = [
+            item for item in perf_idx_raw
+            if len(primary_owners.get("".join(item[0]), set())) != 1
+            or item[2] in primary_owners["".join(item[0])]
+        ]
     studio_idx.sort(key=lambda x: -len(x[0]))
     # Sort precedence (most important first):
     #   1. Token count desc — "emma rosie" (2) tried before "emma" (1)
@@ -5361,7 +5368,7 @@ def _tokenize_for_match(name: str, *, release: bool = True) -> list[str]:
     # Keep mixed letter/digit identifiers intact. Splitting XCLK2T2 into
     # XCLK / 2 / T / 2 invents a standalone performer alias from a share ID.
     parts = []
-    for component in re.split(r"[^A-Za-z0-9]+", s):
+    for component in re.split(r"[\W_]+", s):
         if not component:
             continue
         if any(c.isdigit() for c in component):

@@ -70,9 +70,9 @@ class MatchingEngine:
         from app.core.presort_sources import for_video
         source_scope = await asyncio.to_thread(for_video, db, video, settings)
         def accept(scene, source):
-            from app.core.fingerprint_selection import eligible_candidate
-            valid = (not target or scene_contains_performer(scene, source, target)) and eligible_candidate(
-                scene, media['phash'], (record.get('fields') or {}).get('performers') or [])
+            from app.core.fingerprint_selection import automatic_candidate
+            valid = (not target or scene_contains_performer(scene, source, target)) and automatic_candidate(
+                scene, media['phash'], record, source)
             if not valid:
                 self.emit('Ignoring fingerprint candidate: it fails the hash/cast eligibility rules')
                 journal.write('rejected_fingerprint', {'source': source, 'id': scene.get('id'),

@@ -10,6 +10,7 @@ from .decisions import score_suggestion
 
 def run(db, filename, callbacks, *, limit=6, include_iafd=True, search_generation=""):
     from app.core import matching as evidence, suggestion_guard
+    from app.core.fingerprint_selection import primary_cast_matches
     from app.core.queue_records import saved_ids as linked_ids
     from app.core.title_search_queries import title_search_queries
     from app.core.suggestion_rules import date_proximity
@@ -76,7 +77,9 @@ def run(db, filename, callbacks, *, limit=6, include_iafd=True, search_generatio
             accepted = []
             for raw in rows:
                 scene = suggestion_guard.bind_saved_identities(raw,names,identities,record.get('studio_link'))
-                if scene is None or not evidence._suggestion_identity_matches(names,studio,scene):
+                if scene is None or not primary_cast_matches(scene, names, scene.get('_source'), identities):
+                    continue
+                if not evidence._suggestion_identity_matches(names,studio,scene):
                     continue
                 if len(names)>1 and not evidence._required_performers_in_cast(names,scene):
                     continue

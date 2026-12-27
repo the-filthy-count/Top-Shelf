@@ -54,6 +54,37 @@ def eligible_candidate(scene, phash, performers):
     return wanted.issubset(names)
 
 
+def primary_cast_matches(scene, performers, source, linked_ids):
+    """Check provider identity or the candidate's primary display name."""
+    from app.core.video_matching.decisions import normal
+    source_key = str(source or '').casefold()
+    cast = []
+    for entry in scene.get('performers') or []:
+        if isinstance(entry, dict):
+            person = entry.get('performer') or entry
+            cast.append((str(person.get('id') or person.get('_id') or ''), normal(person.get('name'))))
+    for name in performers:
+        wanted = normal(name)
+        if not wanted:
+            continue
+        ids = {str(uid) for provider, values in linked_ids.get(name, {}).items()
+               if provider.casefold() == source_key for uid in values}
+        if ids:
+            if len(ids) != 1 or not any(uid in ids or (not uid and primary == wanted)
+                                        for uid, primary in cast):
+                return False
+        elif not any(primary == wanted for _, primary in cast):
+            return False
+    return True
+
+
+def automatic_candidate(scene, phash, record, source):
+    from app.core.queue_records import saved_ids
+    return distance(scene, phash) == 0 or primary_cast_matches(
+        scene, (record.get('fields') or {}).get('performers') or [], source, saved_ids(record))
+
+
+
 def review_filenames(db, *, read_record=None, filenames=None):
     """Revalidate legacy conflict evidence against current search details."""
     import json
@@ -81,7 +112,7 @@ def review_filenames(db, *, read_record=None, filenames=None):
         if not record:
             continue
         scene = json.loads(payload)
-        if eligible_candidate(scene, record['technical'].get('phash'), record['fields'].get('performers') or []):
+        if automatic_candidate(scene, record['technical'].get('phash'), record, scene.get('_source')):
             candidates.setdefault(filename, set()).add((scene.get('_source'), scene.get('id')))
     return {filename for filename, ids in candidates.items() if len(ids) > 1}
 

@@ -10467,9 +10467,10 @@ def _filter_suggestion_file_list(files: list[dict]) -> list[dict]:
     from app.core.queue_records import read, _library_links
     from app.core.filename_parser import cache_signature
     settings = db.get_settings() or {}
-    parser_signature = cache_signature(settings)
     link_indexes = {kind: _library_links(kind) for kind in ('performer', 'studio')}
-    parser_context = {'library_indexes': _ensure_lib_idx(), 'studio_logos': db.studio_logo_list_all()}
+    parser_context = {'library_indexes': db._build_library_match_indexes(primary_only=True),
+                      'studio_logos': db.studio_logo_list_all()}
+    parser_signature = cache_signature(settings, **parser_context)
     out: list[dict] = []
     for f in files or []:
         if any(part.startswith(".") for part in Path(f.get("filename") or "").parts):
@@ -18057,7 +18058,7 @@ def _group_queue_root_files_by_hint_locked(source_dir: Path) -> int:
             # Recompute using the current exact-name matcher, never reuse stale
             # guesses from before the identity-matching fixes.
             if library_indexes is None:
-                library_indexes = db._build_library_match_indexes()
+                library_indexes = db._build_library_match_indexes(primary_only=True)
             guess = db._library_guess_from_release_name(filename, *library_indexes)
             group_name = _pick_queue_group_name_from_row({
                 "performers": ", ".join(guess.get("performers") or []),
@@ -18217,7 +18218,7 @@ def _build_queue_snapshot(filenames=None) -> dict:
     # insert/update/delete on favourite_entities or studio_logos shifts
     # the token and forces re-computation on next touch.
     try:
-        current_lib_gen = db.library_match_generation()
+        current_lib_gen = db.library_match_generation() + ":primary-only"
     except Exception:
         current_lib_gen = ""
 
@@ -18231,7 +18232,7 @@ def _build_queue_snapshot(filenames=None) -> dict:
         nonlocal lib_idx
         if lib_idx is None:
             try:
-                lib_idx = db._build_library_match_indexes()
+                lib_idx = db._build_library_match_indexes(primary_only=True)
             except Exception:
                 lib_idx = ([], [])
         return lib_idx
