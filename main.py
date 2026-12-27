@@ -21955,6 +21955,9 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
                         entry["id_source"] = src
                 if not entry.get("birth_date") and (dp.get("birth_date") or "").strip():
                     entry["birth_date"] = dp["birth_date"].strip()
+            for field in ("country", "ethnicity"):
+                if dp.get(field) and not canonical[key].get(field):
+                    canonical[key][field] = dp[field]
             portraits = canonical[key].setdefault("portrait_urls", [])
             for url in (dp.get("image"), dp.get("alternate_image")):
                 if isinstance(url, str) and url and url not in portraits and len(portraits) < 2:
@@ -22124,7 +22127,7 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
             surv["portrait_urls"] = list(dict.fromkeys(surv["portrait_urls"] + other.get("portrait_urls", [])))[:2]
             # Fill missing scalar fields (whichever we saw first per
             # field wins so the survivor isn't overwritten).
-            for f in ("image", "gender", "stash_id", "id_source", "birth_date"):
+            for f in ("image", "gender", "stash_id", "id_source", "birth_date", "country", "ethnicity"):
                 if not surv.get(f) and other.get(f):
                     surv[f] = other[f]
     merged_recency = {}
@@ -22195,6 +22198,8 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
             "hover_image_url": next((url for url in entry.get("portrait_urls", [])
                                      if url != entry.get("image")), ""),
             "birth_date": entry.get("birth_date", ""),
+            "country": entry.get("country", ""),
+            "ethnicity": entry.get("ethnicity", ""),
             "appearances": counts[key],
             "affinity_sources": personal.get(key, {}),
             "recency_sources": recency.get(key, {}),
@@ -43415,6 +43420,7 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
         pimage = ""
         alternate_image = ""
         pbirth = ""
+        bio = {}
         paliases: list[str] = []
         if isinstance(p, dict):
             perf_for_id = p.get("performer") or p
@@ -43461,6 +43467,11 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
                      or perf_for_id.get("birthdate"))
                 if b:
                     pbirth = str(b).strip()[:10]
+                extras = perf_for_id.get("extras")
+                for field in ("country", "ethnicity"):
+                    value = perf_for_id.get(field) or (extras.get(field) if isinstance(extras, dict) else None)
+                    if isinstance(value, str) and value.strip():
+                        bio[field] = value.strip()
                 # Aliases — used by the discovered-performers dedup to
                 # merge near-duplicate records (e.g. "Amalia Davis" and
                 # "Amalia Devis" when one carries the other spelling
@@ -43471,7 +43482,7 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
                         s = str(a or "").strip()
                         if s:
                             paliases.append(s)
-        row_d: dict = {"name": name, "gender": gender}
+        row_d: dict = {"name": name, "gender": gender, **bio}
         if isinstance(p, dict):
             identity = p.get("performer") or p
             if identity.get("is_parent") is False or identity.get("site_id"):
@@ -43494,7 +43505,7 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
             k2 = credited_as.lower()
             if k2 not in seen:
                 seen.add(k2)
-                row2 = {"name": credited_as, "gender": gender}
+                row2 = {"name": credited_as, "gender": gender, **bio}
                 if pid:
                     row2["id"] = pid
                 if pimage:
@@ -44671,7 +44682,7 @@ def _fetch_stashdb_scenes_for_tags(tag_ids: list[str], max_scenes: int = _TAG_PO
         scenes {
           id title release_date details
           studio { name }
-          performers { as performer { id name gender birth_date aliases images { url } } }
+          performers { as performer { id name gender birth_date country ethnicity aliases images { url } } }
           images { url width height }
           tags { id name }
         }
@@ -45188,7 +45199,7 @@ def _fetch_stashdb_performers_feed_scenes(
         scenes {
           id title release_date details
           studio { name }
-          performers { as performer { id name gender birth_date aliases images { url } } }
+          performers { as performer { id name gender birth_date country ethnicity aliases images { url } } }
           images { url width height }
           tags { name }
         }
@@ -45239,7 +45250,7 @@ def _fetch_fansdb_performers_feed_scenes(
         scenes {
           id title release_date details
           studio { name }
-          performers { as performer { id name gender birth_date aliases images { url } } }
+          performers { as performer { id name gender birth_date country ethnicity aliases images { url } } }
           images { url width height }
           tags { name }
         }
@@ -45292,7 +45303,7 @@ def _fetch_javstash_performers_feed_scenes(
         scenes {
           id title release_date details
           studio { name }
-          performers { as performer { id name gender birth_date aliases images { url } } }
+          performers { as performer { id name gender birth_date country ethnicity aliases images { url } } }
           images { url width height }
           tags { name }
         }
@@ -45378,7 +45389,7 @@ def _fetch_stashdb_studios_feed_scenes(limit: int = 24) -> tuple[list[dict], str
         scenes {
           id title release_date details
           studio { name }
-          performers { as performer { id name gender birth_date aliases images { url } } }
+          performers { as performer { id name gender birth_date country ethnicity aliases images { url } } }
           images { url width height }
           tags { name }
         }

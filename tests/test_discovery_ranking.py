@@ -42,11 +42,12 @@ class DiscoveryRankingTests(unittest.TestCase):
         first = self.scene('stashdb', 'one', 'Jane Alpha')
         second = self.scene('fansdb', 'two', 'Jane Alpha')
         first['display_performers'][0]['image'] = 'https://example.com/first.jpg'
-        second['display_performers'][0]['image'] = 'https://example.com/second.jpg'
+        second['display_performers'][0].update(image='https://example.com/second.jpg', country='RU', ethnicity='Caucasian')
         self.scenes = [first, second]
         row, = self.results()
         self.assertEqual(row['image_url'], 'https://example.com/first.jpg')
         self.assertEqual(row['hover_image_url'], 'https://example.com/second.jpg')
+        self.assertEqual((row['country'], row['ethnicity']), ('RU', 'Caucasian'))
 
     def test_unrelated_source_ids_remain_separate(self):
         self.scenes = [self.scene('stashdb','same','Jane Alpha'), self.scene('fansdb','same','Mary Other')]

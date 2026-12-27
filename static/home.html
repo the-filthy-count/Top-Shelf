@@ -572,6 +572,9 @@
   .home-disc-cell { position:relative; }
   .home-disc-cell .home-disc-alt { position:absolute; inset:0; opacity:0; transition:opacity .16s ease; }
   .home-disc-stats { position:absolute; inset:auto 0 0; z-index:2; padding:20px 8px 8px; background:linear-gradient(transparent,#101015ed); color:#fff; text-align:center; opacity:0; pointer-events:none; }
+  .home-disc-bio-line { display:flex; align-items:center; justify-content:center; gap:8px; white-space:nowrap; font-size:var(--text-small); }
+  .home-disc-bio-line .home-disc-flag { width:22px; height:22px; object-fit:cover; border-radius:50%; }
+  .home-disc-ethnicity { margin-top:3px; font-size:var(--text-small); line-height:1.2; overflow-wrap:anywhere; }
   .home-disc-cell:is(:hover,:focus-within) :is(.home-disc-alt,.home-disc-stats) { opacity:1; }
   .home-disc-dismiss { position:absolute; right:8px; top:8px; z-index:5; width:28px; height:28px; border:0; border-radius:50%; background:rgba(0,0,0,.7); color:var(--text); cursor:pointer; opacity:0; }
   .home-disc-cell:hover .home-disc-dismiss, .home-disc-cell:focus-within .home-disc-dismiss { opacity:1; }
@@ -1247,8 +1250,16 @@
     const now = new Date();
     const age = birth ? now.getFullYear() - Number(birth[1]) -
       Number((now.getMonth() + 1) * 100 + now.getDate() < Number(birth[2] + birth[3])) : null;
-    const appearances = Number(p.appearances) || 0;
-    const stats = [age > 0 && age < 120 ? `Age ${age}` : '', `${appearances} discovery ${appearances === 1 ? 'appearance' : 'appearances'}`].filter(Boolean).join(' · ');
+    const flag = window.countryFlagHtml?.(p.country, 'home-disc-flag') || '';
+    const ageLabel = age > 0 && age < 120 ? `Age ${age}` : '';
+    const gender = genderBadge(p.gender);
+    const ethnicity = String(p.ethnicity || '').trim().replace(/_/g, ' ');
+    const bio = flag || ageLabel || gender || ethnicity
+      ? `<div class="home-disc-stats">
+           <div class="home-disc-bio-line">${flag}${gender}${ageLabel ? `<span>${esc(ageLabel)}</span>` : ''}</div>
+           ${ethnicity ? `<div class="home-disc-ethnicity">${esc(ethnicity)}</div>` : ''}
+         </div>`
+      : '';
     const posterSrc = imgUrl || POSTER_FALLBACK;
     const errAttr = imgUrl
       ? ` onerror="this.onerror=null;this.src='${POSTER_FALLBACK}'"`
@@ -1271,7 +1282,7 @@
           <div class="duo-inner">
             <img class="duo-img" src="${esc(posterSrc)}" alt="" loading="lazy" referrerpolicy="no-referrer"${errAttr}>
             ${alternate && alternate !== imgUrl ? `<img class="duo-img home-disc-alt" src="${esc(alternate)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}
-            <div class="home-disc-stats">${genderBadge(p.gender)} ${esc(stats)}</div>
+            ${bio}
             <div class="duo-tint" aria-hidden="true"></div>
           </div>
         </div>
