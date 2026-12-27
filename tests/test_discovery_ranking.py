@@ -38,6 +38,16 @@ class DiscoveryRankingTests(unittest.TestCase):
         self.assertEqual(result[0]['fansdb_id'], 'two')
         self.assertEqual(sum(result[0]['recency_sources'].values()), 6)
 
+    def test_alternate_portrait_survives_source_merge(self):
+        first = self.scene('stashdb', 'one', 'Jane Alpha')
+        second = self.scene('fansdb', 'two', 'Jane Alpha')
+        first['display_performers'][0]['image'] = 'https://example.com/first.jpg'
+        second['display_performers'][0]['image'] = 'https://example.com/second.jpg'
+        self.scenes = [first, second]
+        row, = self.results()
+        self.assertEqual(row['image_url'], 'https://example.com/first.jpg')
+        self.assertEqual(row['hover_image_url'], 'https://example.com/second.jpg')
+
     def test_unrelated_source_ids_remain_separate(self):
         self.scenes = [self.scene('stashdb','same','Jane Alpha'), self.scene('fansdb','same','Mary Other')]
         self.assertEqual(len(self.results()), 2)

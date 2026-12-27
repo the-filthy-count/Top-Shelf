@@ -156,6 +156,8 @@ class ChangedLibraryTests(unittest.TestCase):
         namespace={'db':self.db}
         exec(compile(ast.Module(body=[fn], type_ignores=[]), str(source), 'exec'), namespace)
         self.assertEqual(namespace['health_media_errors']()['files'], [])
+        self.conn.execute("UPDATE library_files SET media_error='ffmpeg returned no frame at t=0.00s for video.mp4' WHERE id=1")
+        self.assertEqual(namespace['health_media_errors']()['files'], [])
         self.conn.execute("UPDATE library_files SET media_error='decode failed' WHERE id=1")
         self.assertEqual(namespace['health_media_errors']()['files'][0]['media_error'], 'decode failed')
         self.conn.execute('UPDATE library_files SET is_removed=1 WHERE id=1')

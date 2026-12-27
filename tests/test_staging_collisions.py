@@ -31,6 +31,23 @@ class StagingSafetyTests(unittest.TestCase):
             with self.assertRaises(PartialDownloadPending):stage(video,root/'out','jav')
             self.assertTrue(video.exists())
 
+    def test_magpie_vice_prefix_routes_a_loose_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / 'Power Play - clip.mp4'
+            video.touch()
+            env = {'Path': Path, 'require_complete_download': require_complete_download,
+                   'emit': Mock(), '_strip_ts_uid': lambda s: (s, ''),
+                   'db': SimpleNamespace(lookup_scene_grab_by_final_name=lambda n: None),
+                   'VIDEO_EXTENSIONS': {'.mp4'}, '_clean_release_filename': lambda n: n,
+                   '_move_staged_video': lambda source, target: source.rename(target),
+                   '_vice_folder_match': lambda value: 'Power Play' if value == 'Power Play' else None,
+                   '_vice_folder_name': str}
+            stage = load('main.py', '_process_stage_entry_to_queue', env)
+            moved, = stage(video, root / 'queue', 'vice', route_vice_tags=True)
+            self.assertEqual(moved.parent, root / 'queue' / 'Power Play')
+            self.assertTrue(moved.is_file())
+
     def test_movie_partial_defers_before_database_or_fingerprint(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);album=root/'album';album.mkdir();(album/'clip.mp4').touch();(album/'pending.part').touch()

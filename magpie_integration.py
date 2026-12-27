@@ -244,11 +244,27 @@ def enqueue(body: Download):
     if body.category:
         if body.category not in CATEGORIES:
             raise HTTPException(400, 'Unknown Magpie category')
-        destination_id = mappings().get(body.category, '')
+        mapped = mappings()
+        destination_id = mapped.get(body.category, '')
+        if body.category == 'vices' and destination_id and destination_id in {
+            mapped.get('scenes'), mapped.get('stars'), mapped.get('studios')
+        }:
+            raise HTTPException(400, 'Map Vices to its own Magpie destination in Settings')
     if not destination_id:
         raise HTTPException(400, 'Map this category to a Magpie destination in Settings first')
     if any(not key.strip() or len(key)>64 or len(value)>256 for key,value in body.custom_fields.items()):
         raise HTTPException(400, 'Filename tags must have a name and contain at most 256 characters')
+    if body.category == 'vices':
+        try:
+            configured = json.loads(db.get_settings().get('vices_json') or '[]')
+        except (TypeError, ValueError):
+            configured = []
+        names = {
+            row['name'].strip() for row in configured
+            if isinstance(row, dict) and isinstance(row.get('name'), str) and row['name'].strip()
+        } if isinstance(configured, list) else set()
+        if body.custom_fields.get('tag') not in names:
+            raise HTTPException(400, 'Select a configured vice')
     payload = {'url':body.url, 'destination_id':destination_id}
     if body.password is not None:
         payload['password'] = body.password.get_secret_value()

@@ -1169,7 +1169,7 @@
   #magpieForm #magpieSubmit {width:96px;min-width:96px;padding:0 12px;justify-content:center;position:relative;isolation:isolate;overflow:hidden;}
   #magpieSubmit::before {content:"";position:absolute;inset:2px;background:url('/static/logos/magpielogo.webp?v=da0f16737fcc') center/contain no-repeat;opacity:.45;pointer-events:none;z-index:-1;}
   #magpieSubmit {text-shadow:0 1px 3px #000,0 0 5px #000;}
-  #magpieAdd[hidden] {display:none !important;}
+  #magpieAdd[hidden], #magpieForm [hidden] {display:none !important;}
   #magpieMessage:empty {display:none;}
   dialog.magpie-picker {position:fixed;inset:0;margin:auto;width:min(900px,calc(100vw - 32px));max-width:calc(100vw - 32px);max-height:calc(100dvh - 32px);overflow:auto;box-sizing:border-box;border:1px solid rgba(255,255,255,.12);border-radius:14px;background:rgb(var(--panel-lo-rgb,27,29,31));color:var(--text);padding:24px;box-shadow:0 20px 64px #0008;}
   .magpie-picker::backdrop {background:#0009;}
@@ -1185,7 +1185,7 @@
 
   @media(max-width:640px) {
     #magpieForm {grid-template-columns:minmax(0,1fr);gap:6px;}
-    #magpieCategory,#magpieTag,#magpieSubmit {grid-column:1/-1;}
+    #magpieCategory,#magpieTag,#magpieViceTag,#magpieSubmit {grid-column:1/-1;}
     #magpieForm #magpieSubmit {width:72px;min-width:72px;padding:0 6px;}
   }
   .magpie-form label {flex:1 1 240px;min-width:0;display:grid;gap:8px;}
@@ -1389,6 +1389,7 @@
         <select id="magpieCategory" class="field-input" aria-label="Category" required></select>
         <input id="magpieTag" class="field-input" list="magpieTagOptions" maxlength="256" aria-label="Filename tag" placeholder="Filename tag (optional)">
         <datalist id="magpieTagOptions"></datalist>
+        <select id="magpieViceTag" class="field-input" aria-label="Vice" hidden disabled><option value="">Select a vice</option></select>
         <input id="magpiePassword" class="field-input" type="password" maxlength="256" autocomplete="new-password" aria-label="Download password (optional)" placeholder="Password (optional)">
         <button id="magpieSubmit" type="submit" class="btn-secondary" disabled>Pluck</button>
       </form>
@@ -2117,7 +2118,34 @@
     $('magpieTagOptions').replaceChildren();
     const starSource=['/api/favourites?kind=performer','performers'];
     const studioSource=['/api/favourites?kind=studio','studios'];
-    const sources={scenes:[starSource,studioSource],stars:[starSource],studios:[studioSource],vices:[['/api/vices','vices']]}[category];
+    const viceMode=category==='vices';
+    const viceSelect=$('magpieViceTag');
+    $('magpieTag').hidden=viceMode;
+    $('magpieTag').disabled=viceMode;
+    viceSelect.hidden=!viceMode;
+    viceSelect.disabled=!viceMode;
+    viceSelect.required=viceMode;
+    if(viceMode){
+      const previous=viceSelect.value;
+      viceSelect.innerHTML='<option value="">Loading vices…</option>';
+      try{
+        tagController=new AbortController();
+        const response=await fetch('/api/vices',{credentials:'same-origin',signal:tagController.signal});
+        if(!response.ok)throw Error('Vices unavailable');
+        const data=await response.json();
+        if(generation!==tagGeneration)return;
+        const names=[...new Set((data.vices||[]).map(row=>row.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
+        viceSelect.innerHTML='<option value="">Select a vice</option>'+names.map(name=>`<option value="${esc(name)}">${esc(name)}</option>`).join('');
+        viceSelect.value=names.includes(previous)?previous:'';
+      }catch(error){
+        if(generation===tagGeneration && error.name!=='AbortError'){
+          viceSelect.innerHTML='<option value="">Vices unavailable</option>';
+          message('Unable to load configured vices.');
+        }
+      }
+      return;
+    }
+    const sources={scenes:[starSource,studioSource],stars:[starSource],studios:[studioSource]}[category];
     $('magpieTag').placeholder=sources?'Search library or enter a tag':'Enter a filename tag (optional)';
     const query=$('magpieTag').value.trim().toLocaleLowerCase();
     if(!sources || query.length<3)return;
@@ -2140,7 +2168,7 @@
     }catch(error){if(error.name!=='AbortError' && generation===tagGeneration)message('Library suggestions unavailable; you can still enter a tag.');}
   }
   $('magpieTag').addEventListener('input',loadTagOptions);
-  $('magpieCategory').addEventListener('change',()=>{$('magpieTag').value='';loadTagOptions();});
+  $('magpieCategory').addEventListener('change',()=>{$('magpieTag').value='';$('magpieViceTag').value='';loadTagOptions();});
   window.addEventListener('pagehide',()=>{tagGeneration++;tagController?.abort();});
   async function mutation(button,fn){if(busy)return;busy=true;button.disabled=true;try{await fn();}catch(e){message(e.message);}finally{busy=false;button.disabled=false;}}
   async function chooseAlbumFiles(payload) {
@@ -2191,7 +2219,8 @@
       const payload={url:$('magpieUrl').value.trim(),category:$('magpieCategory').value};
       const password=$('magpiePassword').value;
       if(password)payload.password=password;
-      const tag=$('magpieTag').value.trim();
+      const tag=$(payload.category==='vices'?'magpieViceTag':'magpieTag').value.trim();
+      if(payload.category==='vices' && !tag)throw Error('Select a configured vice.');
       if(tag){payload.custom_fields={tag};payload.filename_position='start';}
       const button=$('magpieSubmit'), label=button.innerHTML;
       button.innerHTML='<span class="loader" role="status" aria-label="Checking download"></span>';

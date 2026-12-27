@@ -12,6 +12,29 @@ test('submission selector enables mapped categories only',async()=>{
  const s=setup();await flush();assert.equal(s.el('magpieCategory').value,'stars');assert.equal(s.el('magpieSubmit').disabled,false);
  assert.match(s.el('magpieCategory').innerHTML,/value="jav" disabled/);
 });
+test('Vice uses configured names and submits the selected tag with the Vice category',async()=>{
+ const s=setup((url,options)=>{
+   if(url.endsWith('/config'))return {ok:true,json:async()=>({
+     url:'http://nas',token_set:true,categories:{scenes:'series',vices:'vice-stage'},
+     category_labels:{scenes:'Scenes',vices:'Vices'},
+   })};
+   if(url==='/api/vices')return {ok:true,json:async()=>({vices:[{name:'Power Play'},{name:'Bondage'}]})};
+ });
+ await flush();
+ s.el('magpieCategory').value='vices';
+ s.el('magpieCategory').listeners.change();
+ await flush();
+ assert.equal(s.el('magpieTag').hidden,true);
+ assert.equal(s.el('magpieViceTag').required,true);
+ assert.match(s.el('magpieViceTag').innerHTML,/value="Power Play"/);
+ s.el('magpieViceTag').value='Power Play';
+ s.el('magpieUrl').value='https://example.com/gallery';
+ s.el('magpieForm').listeners.submit({preventDefault(){}});
+ await flush();
+ assert.deepEqual(JSON.parse(s.requests.at(-1).options.body),{
+   url:'https://example.com/gallery',category:'vices',custom_fields:{tag:'Power Play'},filename_position:'start',
+ });
+});
 test('page exit cancels configuration read',async()=>{
  let signal;
  const s=setup((url,options)=>new Promise((resolve,reject)=>{signal=options.signal;signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError')));}));

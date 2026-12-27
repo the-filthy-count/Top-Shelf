@@ -5323,6 +5323,8 @@ def _process_stage_entry_to_queue(
     entry: Path,
     dest_queue: Path,
     scope_label: str,
+    *,
+    route_vice_tags: bool = False,
 ) -> list[Path]:
     """Move a download-complete stage entry into the JAV / Vice queue dir.
 
@@ -5360,6 +5362,18 @@ def _process_stage_entry_to_queue(
 
     dest_queue.mkdir(parents=True, exist_ok=True)
 
+    def destination_for(video: Path) -> Path:
+        if route_vice_tags:
+            # Magpie prepends the selected tag as "<Vice> - <filename>".
+            # Match only configured vice names, before filename cleanup.
+            prefix, separator, _ = video.stem.partition(" - ")
+            vice = _vice_folder_match(prefix) if separator else None
+            if vice:
+                folder = dest_queue / (_vice_folder_name(vice) or vice)
+                folder.mkdir(parents=True, exist_ok=True)
+                return folder
+        return dest_queue
+
     if entry.is_file():
         if entry.suffix.lower() not in VIDEO_EXTENSIONS:
             emit(f"  Skipped: not a video ({entry.suffix})")
@@ -5373,7 +5387,7 @@ def _process_stage_entry_to_queue(
         if cleaned and cleaned != new_name:
             emit(f"  Cleaned: {new_name} → {cleaned}")
             new_name = cleaned
-        dest = _move_staged_video(entry, dest_queue / new_name)
+        dest = _move_staged_video(entry, destination_for(entry) / new_name)
         moved_videos.append(dest)
         if entry_uid:
             emit(f"  Moved: {dest.name}  (carried tag ts-{entry_uid})")
@@ -5423,7 +5437,7 @@ def _process_stage_entry_to_queue(
         if cleaned and cleaned != new_name:
             emit(f"  Cleaned: {new_name} → {cleaned}")
             new_name = cleaned
-        dest = _move_staged_video(video, dest_queue / new_name)
+        dest = _move_staged_video(video, destination_for(video) / new_name)
         moved_videos.append(dest)
         emit(f"  Moved: {new_name} → {dest_queue.name}/")
 
@@ -5454,7 +5468,7 @@ def _process_vice_stage_entry(entry: Path, s: dict) -> None:
     else:
         dest_queue = dest_root
     try:
-        _process_stage_entry_to_queue(entry, dest_queue, "vice")
+        _process_stage_entry_to_queue(entry, dest_queue, "vice", route_vice_tags=not vice_name)
         _remove_client_jobs_matching_watch_folder(entry.name, s)
     except Exception as exc:
         emit(f"  Vice stage error for {entry.name}: {exc}")
@@ -21941,6 +21955,10 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
                         entry["id_source"] = src
                 if not entry.get("birth_date") and (dp.get("birth_date") or "").strip():
                     entry["birth_date"] = dp["birth_date"].strip()
+            portraits = canonical[key].setdefault("portrait_urls", [])
+            for url in (dp.get("image"), dp.get("alternate_image")):
+                if isinstance(url, str) and url and url not in portraits and len(portraits) < 2:
+                    portraits.append(url)
             # Retain aliases from every appearance for the identity merge.
             aliases = canonical[key].setdefault("aliases", [])
             if isinstance(dp_aliases, list):
@@ -22086,6 +22104,7 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
             # roots when a later folded-in entry updates it).
             base = dict(canonical[root])
             base["sources"] = dict(base.get("sources") or {})
+            base["portrait_urls"] = list(base.get("portrait_urls") or [])
             merged_canonical[root] = base
         if key != root:
             # Fold the folded-in entry's per-source counts into the
@@ -22102,6 +22121,7 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
                 surv["ext_ids"] = {}
             for s, i in (other.get("ext_ids") or {}).items():
                 surv["ext_ids"].setdefault(s, i)
+            surv["portrait_urls"] = list(dict.fromkeys(surv["portrait_urls"] + other.get("portrait_urls", [])))[:2]
             # Fill missing scalar fields (whichever we saw first per
             # field wins so the survivor isn't overwritten).
             for f in ("image", "gender", "stash_id", "id_source", "birth_date"):
@@ -22172,6 +22192,8 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
             "fansdb_id": ext.get("fansdb")   or (entry.get("stash_id", "") if entry.get("id_source") == "fansdb" else ""),
             "javstash_id": ext.get("javstash") or (entry.get("stash_id", "") if entry.get("id_source") == "javstash" else ""),
             "image_url": entry.get("image", ""),
+            "hover_image_url": next((url for url in entry.get("portrait_urls", [])
+                                     if url != entry.get("image")), ""),
             "birth_date": entry.get("birth_date", ""),
             "appearances": counts[key],
             "affinity_sources": personal.get(key, {}),
@@ -39399,10 +39421,11 @@ async def library_sync_images():
 
 @app.get("/api/health/media-errors")
 def health_media_errors():
-    """Recorded video verification failures, without reading or decoding files."""
+    """Recorded probing and decoding errors, excluding empty fingerprint seeks."""
     with db.get_conn() as conn:
         rows = [dict(r) for r in conn.execute("""SELECT id,destination,current_filename,media_error
             FROM library_files WHERE COALESCE(is_removed,0)=0 AND TRIM(COALESCE(media_error,''))!=''
+            AND TRIM(media_error) NOT LIKE 'ffmpeg returned no frame at t=%'
             ORDER BY destination COLLATE NOCASE""")]
     return {"files": rows}
 
@@ -43385,6 +43408,7 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
         seen.add(k)
         pid = ""
         pimage = ""
+        alternate_image = ""
         pbirth = ""
         paliases: list[str] = []
         if isinstance(p, dict):
@@ -43405,11 +43429,9 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
                 # fetch just for the tile art.
                 imgs = perf_for_id.get("images") or []
                 if isinstance(imgs, list) and imgs:
-                    first = imgs[0]
-                    if isinstance(first, dict):
-                        pimage = str(first.get("url") or "").strip()
-                    elif isinstance(first, str):
-                        pimage = first.strip()
+                    urls = list(dict.fromkeys(filter(None, map(_performer_image_url, imgs))))
+                    pimage = urls[0] if urls else ""
+                    alternate_image = urls[1] if len(urls) > 1 else ""
                 if not pimage:
                     parent = perf_for_id.get("parent") if isinstance(perf_for_id.get("parent"), dict) else {}
                     for k, src in (
@@ -43453,6 +43475,8 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
             row_d["id"] = pid
         if pimage:
             row_d["image"] = pimage
+        if alternate_image:
+            row_d["alternate_image"] = alternate_image
         if pbirth:
             row_d["birth_date"] = pbirth
         if paliases:

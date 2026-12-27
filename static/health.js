@@ -36,7 +36,7 @@
   const METRIC_META = {
     media_errors: {
       title: 'Video Errors',
-      sub: 'Videos with recorded decoding or probing failures. These may be damaged or unreadable. They stay flagged until verification succeeds. Automatic retries require a changed file; use the retry button to check a file again manually.',
+      sub: 'Videos with recorded decoding or probing errors. Empty fingerprint samples are excluded. They stay flagged until verification succeeds. Automatic retries require a changed file; use the retry button to check a file again manually.',
     },
     nfo_no_video: {
       title: 'Orphaned Metadata',
