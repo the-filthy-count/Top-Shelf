@@ -438,7 +438,6 @@
     if (['running','paused','locked'].includes(opts.taskState)) {
       label = '<i class="fa-solid fa-' + (opts.taskState === 'locked' ? 'lock' : opts.taskState === 'paused' ? 'pause' : 'play') + '" aria-label="' + (opts.taskState === 'locked' ? 'Locked' : opts.taskState === 'paused' ? 'Queued or paused' : 'Running') + '"></i> ' + label;
     }
-    if (opts.progressText) label += ' · ' + esc(opts.progressText);
     var icon = opts.iconHtml || "";
     var section = opts.section || ({pipeline:'queue',sort_queue:'queue',library_index:'health',
       phash3:'health',health_scan:'health',favourites:'stars',favourites_sync:'stars',download:'downloads'})[opts.slot];
@@ -553,7 +552,6 @@
       return {slot:'filing:' + job.file_id, section:'queue',
         label:paused || filing ? 'Filing' : 'Matching',
         taskState:paused ? 'paused' : 'running',
-        progressText:paused ? '' : position,
         indeterminate:false, pct:paused ? 0 : current / total * 100,
         iconHtml:'<i class="fa-solid fa-list-check"></i>',
         pauseReason:reason, retryAt:retry,
@@ -613,7 +611,6 @@
         label: "Pipeline",
         iconHtml: '<i class="fa-solid fa-magnifying-glass"></i>',
         pct: total > 0 ? (Math.min(done + 1, total) / total) * 100 : 0,
-        progressText: total > 0 ? Math.min(done + 1, total) + " of " + total : "",
         indeterminate: total <= 0,
         tooltip: (data.pipeline_phase || (total > 0 ? "Matching" : "Preparing files")) + (total > 0 ? " · File " + fmtCount(Math.min(done + 1, total)) + " of " + fmtCount(total) : "") + (data.current_file ? " · " + healthBasename(data.current_file) : ""),
       });
