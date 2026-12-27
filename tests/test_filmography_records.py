@@ -22,6 +22,7 @@ class RecordsTests(unittest.TestCase):
         self.conn.execute("INSERT INTO library_files VALUES(1,'/file',0,'0123456789abcdef',NULL,NULL)");self.conn.commit()
         rows=r.read(self.ids,f.SOURCES)['films']
         self.assertTrue(rows[0]['in_library']);self.assertFalse(rows[1]['in_library'])
+        self.assertEqual(rows[0]['library_paths'], ['/file'])
         self.conn.execute('UPDATE library_files SET is_removed=1');self.conn.commit()
         self.assertFalse(any(x['in_library'] for x in r.read(self.ids,f.SOURCES)['films']))
     def test_source_id_and_failure_preserve_rows(self):
@@ -32,7 +33,14 @@ class RecordsTests(unittest.TestCase):
         self.conn.execute("UPDATE processed_files SET match_source='TPDB'");self.conn.commit()
         r.failed('tpdb','p')
         self.assertTrue(r.read(self.ids,f.SOURCES)['films'][0]['in_library'])
+        self.assertEqual(r.read(self.ids,f.SOURCES)['films'][0]['library_paths'], ['/file'])
         self.assertEqual(r.read(self.ids,f.SOURCES)['sources'][0]['state'],'Refresh failed')
+    def test_credited_names_are_stored_per_performer(self):
+        r.save('tpdb', 'p', [dict(self.scene('1'), credited_as='Bingobobbo')])
+        r.save('tpdb', 'other', [dict(self.scene('1'), credited_as='Co-star')])
+        film, = r.read(self.ids, f.SOURCES)['films']
+        self.assertEqual(film['credited_names'], ['Bingobobbo'])
+
     def test_replace_credits_keeps_other_performer(self):
         r.save('tpdb','p',[self.scene('1')]);r.save('tpdb','other',[self.scene('1')]);r.save('tpdb','p',[])
         self.assertEqual(r.read(self.ids,f.SOURCES)['films'],[])

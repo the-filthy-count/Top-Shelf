@@ -16,7 +16,7 @@ SOURCES = {'tpdb': ('TPDB', 'https://api.theporndb.net'),
            'fansdb': ('FansDB', 'https://fansdb.cc'),
            'javstash': ('JAVStash', 'https://javstash.org')}
 QUERY = '''query Filmography($input: SceneQueryInput!) { queryScenes(input: $input) {
- scenes { id title release_date fingerprints { hash algorithm duration } studio { name } performers { performer { id } } }
+ scenes { id title release_date fingerprints { hash algorithm duration } studio { name } performers { as performer { id } } }
 } }'''
 _active = set()
 _lock = threading.Lock()
@@ -69,7 +69,16 @@ def fetch_source(source, performer_id, api_key, session=requests, limit=None):
             seen.add(sid); fresh += 1
             date = str(item.get('date' if source == 'tpdb' else 'release_date') or '')
             studio = item.get('site' if source == 'tpdb' else 'studio') or {}
-            rows.append({'id': sid, 'source': label, 'title': item.get('title') or '',
+            credited_as = ''
+            for credit in item.get('performers') or item.get('credits') or []:
+                if not isinstance(credit, dict):
+                    continue
+                person = credit.get('performer') or credit.get('parent') or credit
+                if str(person.get('id') or person.get('_id') or '') == performer_id:
+                    credited_as = str(credit.get('as') or credit.get('credited_as') or '').strip()
+                    if credited_as:
+                        break
+            rows.append({'id': sid, 'credited_as': credited_as, 'source': label, 'title': item.get('title') or '',
                          'date': date, 'year': date[:4], 'studio': studio.get('name') or '',
                          'fingerprints': records.fingerprints(item.get('fingerprints') or item.get('hashes')),
                          'url': ('https://theporndb.net' if source == 'tpdb' else host) + '/scenes/' + quote(sid, safe='')})
@@ -101,7 +110,15 @@ def dedupe(rows):
             index = None
         if index is None:
             index = len(merged)
-            merged.append(dict(row, sources=[]))
+            merged.append(dict(row, sources=[], credited_names=[], library_paths=[]))
+        names = row.get('credited_names') or [row.get('credited_as')]
+        for name in names:
+            if name and name not in merged[index]['credited_names']:
+                merged[index]['credited_names'].append(name)
+        paths = merged[index]['library_paths']
+        for path in row.get('library_paths') or []:
+            if path not in paths:
+                paths.append(path)
         merged[index]['in_library'] = bool(merged[index].get('in_library') or row.get('in_library'))
         keys[exact] = keys[cross] = index
         link = {'source': row['source'], 'id': row['id'], 'url': row['url']}
@@ -172,7 +189,7 @@ def preview(source, performer_id, force=False):
         raise ValueError('Invalid performer source or ID')
     key = 'filmography-preview:v1:' + source + ':' + performer_id
     saved = db.app_json_cache_get(key)
-    if saved and not force and time.time() - saved.get('updated_at', 0) < 3600:
+    if saved and not force and time.time() - saved.get('updated_at', 0) < 3600 and all('credited_names' in film for film in saved.get('films', [])):
         return saved
     api_key = str(db.get_settings().get('api_key_' + source) or '').strip()
     if not api_key:

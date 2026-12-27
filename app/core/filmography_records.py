@@ -12,6 +12,7 @@ def create_schema(conn):
       PRIMARY KEY(source, scene_id));
     CREATE TABLE IF NOT EXISTS filmography_credits (
       source TEXT NOT NULL, performer_id TEXT NOT NULL, scene_id TEXT NOT NULL,
+      credited_as TEXT NOT NULL DEFAULT '',
       PRIMARY KEY(source, performer_id, scene_id),
       FOREIGN KEY(source,scene_id) REFERENCES filmography_scenes(source,scene_id));
     CREATE TABLE IF NOT EXISTS filmography_fingerprints (
@@ -27,6 +28,9 @@ def create_schema(conn):
     for statement in schema.split(';'):
         if statement.strip():
             conn.execute(statement)
+    if 'credited_as' not in {row[1] for row in conn.execute('PRAGMA table_info(filmography_credits)')}:
+        conn.execute("ALTER TABLE filmography_credits ADD COLUMN credited_as TEXT NOT NULL DEFAULT ''")
+        conn.execute("UPDATE filmography_sync SET updated_at=0")
 
 
 def fingerprints(items):
@@ -68,8 +72,8 @@ def save(source, performer_id, scenes, updated_at=None):
                         VALUES(?,?,?,?,?,datetime('now'))''',
                         (source,sid,fp['hash'],fp['algorithm'],fp['duration']))
         conn.execute('DELETE FROM filmography_credits WHERE source=? AND performer_id=?',(source,performer_id))
-        conn.executemany('INSERT OR IGNORE INTO filmography_credits VALUES(?,?,?)',
-                         [(source,performer_id,str(scene['id'])) for scene in scenes])
+        conn.executemany('INSERT OR IGNORE INTO filmography_credits (source,performer_id,scene_id,credited_as) VALUES(?,?,?,?)',
+                         [(source,performer_id,str(scene['id']),scene.get('credited_as') or '') for scene in scenes])
         conn.execute('INSERT OR REPLACE INTO filmography_sync VALUES(?,?,?,?)',
                      (source,performer_id,time.time() if updated_at is None else updated_at,'Complete'))
 
@@ -91,19 +95,24 @@ def read(ids, labels):
                     times.append(sync['updated_at'])
                 else:
                     times.append(0)
-                for row in conn.execute('''SELECT s.* FROM filmography_scenes s JOIN filmography_credits c
+                for row in conn.execute('''SELECT s.*, c.credited_as FROM filmography_scenes s JOIN filmography_credits c
                     ON s.source=c.source AND s.scene_id=c.scene_id WHERE c.source=? AND c.performer_id=?''',(source,performer)):
-                    scenes[(source,row['scene_id'])] = dict(id=row['scene_id'],source=labels[source][0],
-                        title=row['title'],date=row['release_date'],year=row['release_date'][:4],studio=row['studio'],url=row['url'])
+                    scene = scenes.setdefault((source,row['scene_id']), dict(id=row['scene_id'],source=labels[source][0],
+                        title=row['title'],date=row['release_date'],year=row['release_date'][:4],studio=row['studio'],url=row['url'],
+                        credited_names=[]))
+                    if row['credited_as'] and row['credited_as'] not in scene['credited_names']:
+                        scene['credited_names'].append(row['credited_as'])
         # Batch library lookup, never title-based and never filesystem probes.
-        owned_ids = {(r['source'],r['scene_id']) for r in conn.execute('''
-          SELECT lower(p.match_source) source,p.match_external_id scene_id FROM processed_files p
-          JOIN library_files l ON l.destination=p.destination
-          WHERE l.is_removed=0 AND p.status IN ('success','filed')''')}
-        hashes = {str(r['hash']).lower() for r in conn.execute('''
-          SELECT phash_1 hash FROM library_files WHERE is_removed=0 AND phash_1 IS NOT NULL
-          UNION SELECT phash_2 FROM library_files WHERE is_removed=0 AND phash_2 IS NOT NULL
-          UNION SELECT phash_3 FROM library_files WHERE is_removed=0 AND phash_3 IS NOT NULL''')}
+        locations = {}
+        if scenes:
+            for row in conn.execute('''SELECT lower(p.match_source) source,
+                p.match_external_id scene_id, l.destination
+                FROM processed_files p JOIN library_files l ON l.destination=p.destination
+                WHERE l.is_removed=0 AND p.status IN ('success','filed')'''):
+                key = (row['source'], row['scene_id'])
+                if key in scenes:
+                    locations.setdefault(key, set()).add(row['destination'])
+        hash_scenes = {}
         # Only read fingerprints for this filmography, in bounded SQL batches.
         keys = list(scenes)
         for offset in range(0,len(keys),200):
@@ -112,8 +121,17 @@ def read(ids, labels):
             for fp in conn.execute('SELECT * FROM filmography_fingerprints WHERE '+where,[v for pair in chunk for v in pair]):
                 scene = scenes[(fp['source'],fp['scene_id'])]
                 scene.setdefault('fingerprints',[]).append(dict(algorithm=fp['algorithm'],hash=fp['hash'],duration=fp['duration']))
-                if fp['algorithm']=='PHASH' and fp['hash'] in hashes:
-                    scene['in_library']=True
+                if fp['algorithm'] == 'PHASH':
+                    hash_scenes.setdefault(fp['hash'], set()).add((fp['source'], fp['scene_id']))
+        if hash_scenes:
+            for row in conn.execute('''SELECT destination, phash_1, phash_2, phash_3
+                FROM library_files WHERE is_removed=0 AND (
+                    phash_1 IS NOT NULL OR phash_2 IS NOT NULL OR phash_3 IS NOT NULL)'''):
+                for value in (row['phash_1'], row['phash_2'], row['phash_3']):
+                    if value:
+                        for key in hash_scenes.get(str(value).lower(), ()):
+                            locations.setdefault(key, set()).add(row['destination'])
         for key, scene in scenes.items():
-            scene['in_library']=bool(scene.get('in_library') or key in owned_ids)
+            scene['library_paths'] = sorted(locations.get(key, ()))
+            scene['in_library'] = bool(scene['library_paths'])
     return {'films':list(scenes.values()),'sources':statuses,'updated_at':min(times) if times else 0}

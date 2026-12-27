@@ -1015,6 +1015,9 @@
       title:      q || _scene.title || '',
       studio:     _scene.studio || '',
       performers: _perfList.join(', '),
+      performerList: (_scene.display_performers || [])
+        .filter(credit => !credit.gender || window.performerLinkAllowed(credit.gender))
+        .map(credit => credit.name),
       thumb_url:  _scene.thumb || '',
       kind:       'scene',
       source:     cleanSrc,

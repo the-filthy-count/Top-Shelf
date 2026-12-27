@@ -1523,12 +1523,16 @@
           ? s.performers.map((p) => (p && p.name) || '').filter(Boolean)
           : [];
         const perfJson = ESC(JSON.stringify(perfNames.join(', ')));
+        const creditedNames = Array.isArray(s?.performers)
+          ? s.performers.map(p => p?.credited_as || p?.as).filter(Boolean)
+          : [];
+        const creditsJson = ESC(JSON.stringify(creditedNames));
         const sourceLink = url
           ? `<a class="pp-scene-action pp-scene-action--source pp-scene-action--${srcKey}" href="${ATTR(url)}" target="_blank" rel="noopener noreferrer" title="Open on ${ESC(srcLabel)}" aria-label="Open on ${ESC(srcLabel)}" onclick="event.stopPropagation()">
               <img src="/static/logos/${ESC(srcLogo)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'fa-solid fa-arrow-up-right-from-square'}))">
             </a>`
           : '';
-        const prowlarrBtn = `<button type="button" class="pp-scene-prowlarr-center" onclick="event.stopPropagation(); window.openProwlarrSearchPopup&&window.openProwlarrSearchPopup({title:${titleJson},studio:${studioJson},performers:${perfJson},source:${sourceJson},ext_id:${sidJson},kind:'scene'})" title="Search Prowlarr" aria-label="Search Prowlarr">
+        const prowlarrBtn = `<button type="button" class="pp-scene-prowlarr-center" onclick="event.stopPropagation(); window.openProwlarrSearchPopup&&window.openProwlarrSearchPopup({title:${titleJson},studio:${studioJson},performers:${perfJson},performerList:${creditsJson},source:${sourceJson},ext_id:${sidJson},kind:'scene'})" title="Search Prowlarr" aria-label="Search Prowlarr">
             <i class="fa-solid fa-download" aria-hidden="true"></i>
           </button>`;
         const blacklistBtn = `<button type="button" class="scene-card-blacklist-btn" data-title="${ATTR(title || '')}" onclick="event.stopPropagation();sceneCardBlacklist(this)" title="Blacklist this title" aria-label="Blacklist title"><i class="fa-solid fa-ban"></i></button>`;

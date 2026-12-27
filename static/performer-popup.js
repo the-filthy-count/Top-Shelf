@@ -2131,9 +2131,10 @@
         const logo = logos[source.source];
         return `<a class="pp-film-source-icon" href="${ESC(source.url)}" target="_blank" rel="noopener noreferrer" title="${ESC(source.source)}" aria-label="Open in ${ESC(source.source)}">${logo ? `<img src="/static/logos/${logo}.webp" alt="${ESC(source.source)}">` : ESC(source.source)}</a>`;
       }).join('');
+      const ownedTooltip = ['In library — exact scene ID or fingerprint match', ...(f.library_paths || [])].join('\n');
       parts.push(`<div class="pp-films-row pp-filmography-row">
         <button type="button" class="pp-film-search" data-film-index="${filmIndex}" title="Search Prowlarr" aria-label="Search Prowlarr for ${ESC(title)}"><i class="fa-solid fa-download" aria-hidden="true"></i></button>
-        <span class="pp-film-date">[${ESC(date)}]</span>${f.in_library ? '<span class="pp-film-owned" title="In library — exact scene ID or fingerprint match" aria-label="In library"><i class="fa-solid fa-check" aria-hidden="true"></i></span>' : ''}<span aria-hidden="true">-</span>
+        <span class="pp-film-date">[${ESC(date)}]</span>${f.in_library ? `<span class="pp-film-owned" title="${ESC(ownedTooltip)}" aria-label="${ESC(ownedTooltip)}"><i class="fa-solid fa-check" aria-hidden="true"></i></span>` : ''}<span aria-hidden="true">-</span>
         <span class="pp-films-title" title="${ESC(title)}">${ESC(title)}</span>
         <span class="pp-film-trailing">
           ${studio ? `<span class="pp-film-studio" title="${ESC(studio)}">${ESC(studio)}</span>` : ''}
@@ -2148,8 +2149,9 @@
         const film = films[Number(button.dataset.filmIndex)];
         const source = film.sources?.[0] || film;
         window.openProwlarrSearchPopup({title: film.title, studio: film.studio,
-          performer: data.identity?.canonical_name || '', source: String(source.source || '').toLowerCase(),
-          ext_id: source.id || '', kind: 'scene', performerSceneSearch: true});
+          performer: data.identity?.canonical_name || '', performerList: film.credited_names || [],
+          source: String(source.source || '').toLowerCase(),
+          ext_id: source.id || '', kind: 'scene'});
       });
     });
     wirePpScrollAffordance(el);
@@ -2407,8 +2409,9 @@
       const sidJson    = ESC(JSON.stringify(sid));
       const sourceJson = ESC(JSON.stringify(rowSource));
       const perfJson   = ESC(JSON.stringify(carouselPerfName));
+      const creditedJson = ESC(JSON.stringify(s.credited_names || []));
       const prowlarrBtn = `
-        <button type="button" class="pp-scene-prowlarr-center" onclick="event.stopPropagation(); window.openProwlarrSearchPopup({title:${titleJson},studio:${studioJson},performer:${perfJson},source:${sourceJson},ext_id:${sidJson},kind:'scene',performerSceneSearch:true})" title="Search Prowlarr" aria-label="Search Prowlarr">
+        <button type="button" class="pp-scene-prowlarr-center" onclick="event.stopPropagation(); window.openProwlarrSearchPopup({title:${titleJson},studio:${studioJson},performer:${perfJson},source:${sourceJson},ext_id:${sidJson},kind:'scene',performerList:${creditedJson}})" title="Search Prowlarr" aria-label="Search Prowlarr">
           <i class="fa-solid fa-download" aria-hidden="true"></i>
         </button>`;
       const blacklistBtn = `<button type="button" class="scene-card-blacklist-btn" data-title="${ESC(title || '')}" onclick="event.stopPropagation();sceneCardBlacklist(this)" title="Blacklist this title" aria-label="Blacklist title"><i class="fa-solid fa-ban"></i></button>`;

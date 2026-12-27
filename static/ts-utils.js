@@ -2241,11 +2241,15 @@ window.countryFlagHtml = function (raw, extraClass) {
     const perf = (o.performer || '').trim();
     const perfStr = (o.performers || '').trim();
     const studio = (o.studio || '').trim();
-    if (o.performerSceneSearch && perf) {
-      // Performer-profile scene and filmography buttons use two plain queries.
-      const terms = [`${perf} ${title}`.trim()];
-      if (studio) terms.push(`${perf} ${studio}`);
-      return [...new Set(terms)];
+    if (!o.kind || o.kind === 'scene') {
+      const names = _prowlarrPerformerList(o).slice(0, 4);
+      if (names.length) {
+        for (const name of names) {
+          queries.push(`${name} ${title}`.trim());
+          if (studio) queries.push(`${name} ${studio}`);
+        }
+        return [...new Set(queries)];
+      }
     }
     const perfHasSpace = perf && /\s/.test(perf);
     const titleLower = title.toLowerCase();
@@ -2274,14 +2278,14 @@ window.countryFlagHtml = function (raw, extraClass) {
    * de-duped list of trimmed names. */
   function _prowlarrPerformerList(o) {
     const raw = [];
-    if (o && typeof o.performers === 'string' && o.performers.trim()) {
-      o.performers.split(',').forEach((n) => raw.push(n));
+    if (o && typeof o.performer === 'string' && o.performer.trim()) {
+      raw.push(o.performer);
     }
     if (o && Array.isArray(o.performerList)) {
       o.performerList.forEach((n) => raw.push(n));
     }
-    if (o && typeof o.performer === 'string' && o.performer.trim()) {
-      raw.push(o.performer);
+    if (o && typeof o.performers === 'string' && o.performers.trim()) {
+      o.performers.split(',').forEach((n) => raw.push(n));
     }
     const out = [];
     const seen = new Set();
@@ -2317,6 +2321,15 @@ window.countryFlagHtml = function (raw, extraClass) {
     if (studio) params.append('strict_studio', studio);
     perfs.forEach((p) => params.append('strict_performer', p));
   }
+
+  window.tsSceneProwlarrParams = function (opts) {
+    const title = (opts.title || '').trim();
+    const params = new URLSearchParams();
+    _composeProwlarrQueries(opts, title).forEach(query => params.append('q', query));
+    params.append('strict_match', '1');
+    _appendStrictSceneParams(params, opts, title);
+    return params;
+  };
 
   window.unmountEmbeddedProwlarrSearch = function (hostEl) {
     if (hostEl && _embedHost && _embedHost !== hostEl) return;

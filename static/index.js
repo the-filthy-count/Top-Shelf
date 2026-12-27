@@ -1279,19 +1279,9 @@ const DL_SEARCH_MODE_KEY = 'ts_downloads_search_mode';
     results.innerHTML = '<div style="padding:24px;text-align:center;color:var(--dim);font-size:var(--text-body)">Please wait…</div>';
     const myToken = ++_wantedSearchToken;
     try {
-      // Fan out: search for the title, plus a `performers + studio`
-      // variant so we catch releases tagged by studio rather than by
-      // scene title. Backend dedupes results by guid.
-      const _params = new URLSearchParams();
-      _params.append('q', w.title);
-      const _perfStr = (w.performers || '').trim();
-      const _studio  = (w.studio || '').trim();
-      if (_perfStr && _studio) {
-        const _studioQ = `${_perfStr} ${_studio}`.trim();
-        if (_studioQ.toLowerCase() !== (w.title || '').toLowerCase()) {
-          _params.append('q', _studioQ);
-        }
-      }
+      const _params = window.tsSceneProwlarrParams({
+        title: w.title, studio: w.studio || '', performers: w.performers || '', kind: w.kind || 'scene',
+      });
       const r = await window.tsModalFetch('wantedSearchOverlay', '/api/prowlarr/search?' + _params.toString());
       const d = await r.json();
       if (window.tsOfferSearchContinuation) window.tsOfferSearchContinuation(d, r.url);

@@ -42339,6 +42339,11 @@ def get_scenes_recent_cached_or_compute(
                     "thumb":  thumb,
                     "source": src_label,
                     "match":  match_kind,
+                    "credited_names": list(dict.fromkeys(
+                        pa["as"].strip() for pa in s.get("performers") or []
+                        if str((pa.get("performer") or {}).get("id") or "") == str(perf_id)
+                        and isinstance(pa.get("as"), str) and pa["as"].strip()
+                    )) if type == "performer" else [],
                 }
                 if endpoint == JAVSTASH_ENDPOINT:
                     row["javstash_id"] = jid

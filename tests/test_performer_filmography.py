@@ -15,17 +15,17 @@ class FilmographyTests(unittest.TestCase):
 
     def test_tpdb_follows_all_pages(self):
         session=Mock()
-        session.get.side_effect=[Mock(json=Mock(return_value={'data':[{'id':str(i),'title':'Scene','date':'2024-01-01'}], 'meta':{'last_page':3}})) for i in range(3)]
+        session.get.side_effect=[Mock(status_code=200, json=Mock(return_value={'data':[{'id':str(i),'title':'Scene','date':'2024-01-01'}], 'meta':{'last_page':3}})) for i in range(3)]
         self.assertEqual(len(f.fetch_source('tpdb','p','key',session)),3)
         self.assertEqual(session.get.call_count,3)
 
     def test_stashbox_follows_pages_and_rejects_repeated_page(self):
         session=Mock()
         rows=[{'id':str(i),'title':'Scene'} for i in range(50)]
-        session.post.side_effect=[Mock(json=Mock(return_value={'data':{'queryScenes':{'scenes':rows}}})),Mock(json=Mock(return_value={'data':{'queryScenes':{'scenes':[]}}}))]
+        session.post.side_effect=[Mock(status_code=200, json=Mock(return_value={'data':{'queryScenes':{'scenes':rows}}})),Mock(status_code=200, json=Mock(return_value={'data':{'queryScenes':{'scenes':[]}}}))]
         self.assertEqual(len(f.fetch_source('fansdb','p','key',session)),50)
         session.post.side_effect=None
-        session.post.return_value=Mock(json=Mock(return_value={'data':{'queryScenes':{'scenes':rows}}}))
+        session.post.return_value=Mock(status_code=200, json=Mock(return_value={'data':{'queryScenes':{'scenes':rows}}}))
         with self.assertRaises(ValueError): f.fetch_source('fansdb','p','key',session)
 
     def test_failed_refresh_keeps_saved_source_results(self):
@@ -39,7 +39,7 @@ class FilmographyTests(unittest.TestCase):
     def test_preview_stops_after_first_page(self):
         session=Mock()
         rows=[{'id':str(i),'title':'Scene'} for i in range(50)]
-        session.post.return_value=Mock(json=Mock(return_value={'data':{'queryScenes':{'scenes':rows}}}))
+        session.post.return_value=Mock(status_code=200, json=Mock(return_value={'data':{'queryScenes':{'scenes':rows}}}))
         self.assertEqual(len(f.fetch_source('javstash','p','key',session,limit=50)),50)
         self.assertEqual(session.post.call_count,1)
 
@@ -51,6 +51,18 @@ class FilmographyTests(unittest.TestCase):
             fetch.assert_not_called()
         with self.assertRaises(ValueError): f.preview('unknown','id')
 
+    def test_scene_credit_belongs_to_searched_performer(self):
+        session = Mock()
+        scene = {'id': 'scene', 'performers': [
+            {'as': 'Co-star', 'performer': {'id': 'other'}},
+            {'as': 'Bingobobbo', 'performer': {'id': 'tailor'}},
+        ]}
+        session.post.return_value = Mock(status_code=200, json=Mock(return_value={
+            'data': {'queryScenes': {'scenes': [scene]}},
+        }))
+        films = f.dedupe(f.fetch_source('stashdb', 'tailor', 'key', session))
+        self.assertEqual(films[0]['credited_names'], ['Bingobobbo'])
+
     def test_group_ids_are_source_scoped(self):
         ids=f.identity({'match_tpdb_id':'one','group_ids_json':'{"tpdb":["two", {"id":"one"}], "fansdb":["three"]}'})
         self.assertEqual(ids['tpdb'],['one','two'])
@@ -59,8 +71,8 @@ class FilmographyTests(unittest.TestCase):
 class TPDBPageLimitTests(unittest.TestCase):
     def test_tpdb_uses_valid_page_size_and_continues(self):
         session = Mock()
-        session.get.side_effect = [Mock(json=lambda: {'data': [{'id': 'a'}], 'meta': {'last_page': 2}}),
-                                   Mock(json=lambda: {'data': [{'id': 'b'}], 'meta': {'last_page': 2}})]
+        session.get.side_effect = [Mock(status_code=200, json=lambda: {'data': [{'id': 'a'}], 'meta': {'last_page': 2}}),
+                                   Mock(status_code=200, json=lambda: {'data': [{'id': 'b'}], 'meta': {'last_page': 2}})]
         rows = f.fetch_source('tpdb', 'performer', 'key', session=session)
         self.assertEqual([r['id'] for r in rows], ['a', 'b'])
         self.assertEqual([c.kwargs['params'] for c in session.get.call_args_list],

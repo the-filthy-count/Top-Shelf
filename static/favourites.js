@@ -2210,7 +2210,7 @@
               <div class="scene-date">${esc(s.date || '')}${studio ? ' · ' + esc(studio) : ''}</div>
             </div>
             <div class="entity-scene-prowlarr-overlay">
-              <button type="button" class="fav-icon-btn entity-scene-prowlarr" onclick="window.openProwlarrSearchPopup({title:${titleJson},studio:${studioJson},performer:${entityPerfJson},source:${sourceJson},ext_id:${sidJson},kind:'scene'})" title="Search Prowlarr"><img src="/static/logos/prowlarr.webp" alt="Prowlarr" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'fa-solid fa-magnifying-glass'}))"><i class="fa-solid fa-magnifying-glass"></i></button>
+              <button type="button" class="fav-icon-btn entity-scene-prowlarr" onclick="window.openProwlarrSearchPopup({title:${titleJson},studio:${studioJson},performer:${entityPerfJson},performerList:${esc(JSON.stringify(s.credited_names || []))},source:${sourceJson},ext_id:${sidJson},kind:'scene'})" title="Search Prowlarr"><img src="/static/logos/prowlarr.webp" alt="Prowlarr" onerror="this.replaceWith(Object.assign(document.createElement('i'),{className:'fa-solid fa-magnifying-glass'}))"><i class="fa-solid fa-magnifying-glass"></i></button>
             </div>
           </div>`;
         }).join('')}</div>`

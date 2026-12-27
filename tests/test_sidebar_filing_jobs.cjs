@@ -57,3 +57,12 @@ console.log('Job wait reasons agree with current provider status');
 
 assert.equal(ctx._filingJobCards([pending])[0].label,'Filing');
 assert.equal(ctx._filingJobCards([pending])[0].taskState,'paused');
+
+cards=ctx._filingJobCards([job,{...pending,file_id:'paused'}],0,[],{pipeline_total:45,pipeline_done:0});
+assert.equal(cards[0].progressText,'1 of 45');
+assert.equal(cards[0].indeterminate,false);
+assert.equal(cards[0].pct,1 / 45 * 100);
+assert.equal(cards[1].pct,0);
+cards=ctx._filingJobCards([job],0,[],{pipeline_total:45,pipeline_done:44});
+assert.equal(cards[0].progressText,'45 of 45');
+assert.equal(cards[0].pct,100);

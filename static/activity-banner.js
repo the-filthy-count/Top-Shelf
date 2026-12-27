@@ -438,6 +438,7 @@
     if (['running','paused','locked'].includes(opts.taskState)) {
       label = '<i class="fa-solid fa-' + (opts.taskState === 'locked' ? 'lock' : opts.taskState === 'paused' ? 'pause' : 'play') + '" aria-label="' + (opts.taskState === 'locked' ? 'Locked' : opts.taskState === 'paused' ? 'Queued or paused' : 'Running') + '"></i> ' + label;
     }
+    if (opts.progressText) label += ' · ' + esc(opts.progressText);
     var icon = opts.iconHtml || "";
     var section = opts.section || ({pipeline:'queue',sort_queue:'queue',library_index:'health',
       phash3:'health',health_scan:'health',favourites:'stars',favourites_sync:'stars',download:'downloads'})[opts.slot];
@@ -513,7 +514,10 @@
     }
   }
 
-  function _filingJobCards(jobs, serverNow, databaseStatus) {
+  function _filingJobCards(jobs, serverNow, databaseStatus, batch) {
+    var total = Math.max(1, parseInt(batch?.pipeline_total, 10) || 1);
+    var current = Math.min(total, Math.max(0, parseInt(batch?.pipeline_done, 10) || 0) + 1);
+    var position = current + ' of ' + total;
     var now = Number(serverNow) > 0 ? Number(serverNow) * 1000 : Date.now();
     function retryDelay(time) {
       var seconds = Math.max(0, Math.ceil((time - now) / 1000));
@@ -543,13 +547,14 @@
           reason = 'Previous attempt: ' + reason + '. Awaiting retry; this is not a current database status.';
         }
       }
-      var details = [job.filename, job.phase, reason].filter(Boolean);
+      var details = [paused ? '' : 'File ' + position, job.filename, job.phase, paused ? reason : job.error].filter(Boolean);
       if (paused) details.push(retry > now
         ? 'Retry in ' + retryDelay(retry) : 'Waiting to retry');
       return {slot:'filing:' + job.file_id, section:'queue',
         label:paused || filing ? 'Filing' : 'Matching',
         taskState:paused ? 'paused' : 'running',
-        indeterminate:!paused, pct:0,
+        progressText:paused ? '' : position,
+        indeterminate:false, pct:paused ? 0 : current / total * 100,
         iconHtml:'<i class="fa-solid fa-list-check"></i>',
         pauseReason:reason, retryAt:retry,
         tooltip:details.join(' · ')};
@@ -582,7 +587,7 @@
     var dl = (data && data.downloads) || {};
     _sidebarFlushExpired();
     var cards = [];
-    var filingJobs = _filingJobCards(data?.filing_jobs || [], data?.server_time, data?.database_status);
+    var filingJobs = _filingJobCards(data?.filing_jobs || [], data?.server_time, data?.database_status, data?.running ? data : null);
     filingJobs.forEach(function (job) { cards.push(_sidebarNotifCardHtml(job)); });
     // These per-file jobs supersede the old aggregate views of the same work.
     if (filingJobs.length) {
@@ -607,7 +612,8 @@
         slot: "pipeline",
         label: "Pipeline",
         iconHtml: '<i class="fa-solid fa-magnifying-glass"></i>',
-        pct: total > 0 ? (done / total) * 100 : 0,
+        pct: total > 0 ? (Math.min(done + 1, total) / total) * 100 : 0,
+        progressText: total > 0 ? Math.min(done + 1, total) + " of " + total : "",
         indeterminate: total <= 0,
         tooltip: (data.pipeline_phase || (total > 0 ? "Matching" : "Preparing files")) + (total > 0 ? " · File " + fmtCount(Math.min(done + 1, total)) + " of " + fmtCount(total) : "") + (data.current_file ? " · " + healthBasename(data.current_file) : ""),
       });
