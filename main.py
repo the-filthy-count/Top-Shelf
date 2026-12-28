@@ -22188,6 +22188,16 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
     for key in ranked:
         entry = canonical.get(key) or {"name": key}
         ext = entry.get("ext_ids") or {}
+        country = entry.get("country", "")
+        if not country and len(out) < limit:
+            for source, prefix in (("stashdb", "sb"), ("fansdb", "fd"), ("javstash", "jv"), ("tpdb", "tp")):
+                uid = ext.get(source)
+                if not uid:
+                    continue
+                profile = _performer_popup_cache_get(f"v5_{prefix}_{_performer_popup_safe_key(uid)}") or {}
+                country = (profile.get("bio") or {}).get("country") or ""
+                if country:
+                    break
         out.append({
             "name": entry.get("name") or key,
             "gender": entry.get("gender", ""),
@@ -22199,7 +22209,7 @@ def _home_discovered_performers(limit: int = 20) -> list[dict]:
             "hover_image_url": next((url for url in entry.get("portrait_urls", [])
                                      if url != entry.get("image")), ""),
             "birth_date": entry.get("birth_date", ""),
-            "country": entry.get("country", ""),
+            "country": country,
             "ethnicity": entry.get("ethnicity", ""),
             "appearances": counts[key],
             "affinity_sources": personal.get(key, {}),
@@ -28486,7 +28496,7 @@ def _tpdb_performer_fetch(tpdb_id: str) -> dict | None:
         return None
 
 
-def _tpdb_performer_fetch_by_name(name: str) -> dict | None:
+def _tpdb_performer_fetch_by_name(name: str, *, exact_only: bool = False) -> dict | None:
     """Find a TPDB performer by name and return the full detail payload.
     Two-step: search by name → take top hit → fetch detail (the search
     response is shallow; detail has bio/extras/posters)."""
@@ -28505,12 +28515,16 @@ def _tpdb_performer_fetch_by_name(name: str) -> dict | None:
         hits = (resp.json() or {}).get("data") or []
         if not hits:
             return None
-        nm_l = nm.lower()
-        top = next((h for h in hits if str(h.get("name") or "").strip().lower() == nm_l), None) or hits[0]
-        tid = str(top.get("id") or top.get("_id") or top.get("slug") or "").strip()
-        if not tid:
+        exact = [h for h in hits if isinstance(h, dict)
+                 and str(h.get("name") or "").strip().casefold() == nm.casefold()]
+        if exact_only and len(exact) != 1:
             return None
-        return _tpdb_performer_fetch(tid)
+        top = exact[0] if exact else hits[0]
+        for value in dict.fromkeys(str(top.get(key) or "").strip() for key in ("id", "_id", "slug")):
+            if value and (detail := _tpdb_performer_fetch(value)):
+                if not exact_only or str(detail.get("name") or "").strip().casefold() == nm.casefold():
+                    return detail
+        return None
     except Exception as exc:
         _log.debug("tpdb performer fetch-by-name %r failed: %s", nm, exc)
         return None
@@ -28864,6 +28878,9 @@ async def api_performer_popup(
 
     # Resolve precedence — preserves original cascade semantics.
     tpdb_data: dict | None = tpdb_by_id or tpdb_by_name_eager
+    if not tpdb_data and tid_arg and name_arg and not row:
+        # Older Discover credits can carry a TPDB site-record ID.
+        tpdb_data = await run_in_threadpool(_tpdb_performer_fetch_by_name, name_arg, exact_only=True)
 
     sb_bio: dict | None = sb_from_sid or sb_from_fans_arg
     if not sb_bio and row:
@@ -35211,6 +35228,15 @@ def api_performers_genders_by_name(names: str):
     return {"genders": out}
 
 
+def _tpdb_credit_identity(credit: dict) -> tuple[dict, dict]:
+    """Resolve a cast credit's canonical performer when the provider supplies one."""
+    performer = credit.get("performer") or credit
+    for parent in (performer.get("parent"), credit.get("parent")):
+        if isinstance(parent, dict) and any(parent.get(key) for key in ("id", "_id", "slug")):
+            return performer, parent
+    return performer, performer
+
+
 @app.get("/api/movies/tpdb/{movie_id}")
 def movies_tpdb_detail(movie_id: str):
     """Get full TPDB movie detail."""
@@ -35290,16 +35316,13 @@ def movies_tpdb_detail(movie_id: str):
 
         for p in (m.get("performers") or []):
             if isinstance(p, dict):
-                perf = p.get("performer") or p
-                name = perf.get("name") or perf.get("full_name") or ""
-                slug = perf.get("slug") or perf.get("_id") or perf.get("id")
-                url = ""
-                if slug:
-                    url = f"https://theporndb.net/performers/{slug}"
-                elif perf.get("url"):
-                    url = str(perf.get("url"))
-                _register_perf(name, url, _perf_image(perf), _perf_gender(perf, p),
-                               str(perf.get("id") or perf.get("_id") or ""))
+                perf, identity = _tpdb_credit_identity(p)
+                name = identity.get("name") or perf.get("name") or perf.get("full_name") or ""
+                slug = identity.get("slug") or identity.get("id") or identity.get("_id")
+                url = f"https://theporndb.net/performers/{slug}" if slug else str(identity.get("url") or "")
+                _register_perf(name, url, _perf_image(identity) or _perf_image(perf),
+                               _perf_gender(identity, perf) or _perf_gender(perf, p),
+                               str(identity.get("id") or identity.get("_id") or identity.get("slug") or ""))
             elif isinstance(p, str):
                 _register_perf(p)
         scenes = []
@@ -43426,11 +43449,9 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
         if isinstance(p, dict):
             perf_for_id = p.get("performer") or p
             if isinstance(perf_for_id, dict):
-                parent_identity = perf_for_id.get("parent") or {}
-                if not isinstance(parent_identity, dict):
-                    parent_identity = {}
+                _, parent_identity = _tpdb_credit_identity(p)
                 pid = str(parent_identity.get("id") or parent_identity.get("_id")
-                          or perf_for_id.get("id") or perf_for_id.get("_id") or "").strip()
+                          or parent_identity.get("slug") or "").strip()
                 # StashDB / FansDB / JAVStash: performer.images = [{url}, …].
                 # TPDB: performer.thumbnail / .image / .face on the
                 # performer itself OR on a `parent` sub-object
@@ -43471,6 +43492,8 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
                 extras = perf_for_id.get("extras")
                 for field in ("country", "ethnicity"):
                     value = perf_for_id.get(field) or (extras.get(field) if isinstance(extras, dict) else None)
+                    if field == "country" and not value:
+                        value = perf_for_id.get("nationality") or (extras.get("nationality") if isinstance(extras, dict) else None)
                     if isinstance(value, str) and value.strip():
                         bio[field] = value.strip()
                 # Aliases — used by the discovered-performers dedup to
@@ -43486,7 +43509,8 @@ def _scene_display_performers(s_item: dict) -> list[dict]:
         row_d: dict = {"name": name, "gender": gender, **bio}
         if isinstance(p, dict):
             identity = p.get("performer") or p
-            if identity.get("is_parent") is False or identity.get("site_id"):
+            _, canonical = _tpdb_credit_identity(p)
+            if canonical is identity and (identity.get("is_parent") is False or identity.get("site_id")):
                 row_d["is_performer_site"] = True
         if pid:
             row_d["id"] = pid

@@ -22,6 +22,7 @@ class DiscoveryRankingTests(unittest.TestCase):
             def __iter__(self): return iter([{'kind':'studio','folder_name':'Favourite Studio','aliases_json':'[]'}])
         self.scenes = []
         self.ns = {'json': json, 'db': SimpleNamespace(get_conn=Connection, get_settings=lambda: {}), '_home_recent_scenes': lambda limit: self.scenes}
+        self.ns.update(_performer_popup_cache_get=lambda key: None, _performer_popup_safe_key=str)
         exec(self.code, self.ns)
 
     def scene(self, source, pid, name, aliases=(), studio=''):

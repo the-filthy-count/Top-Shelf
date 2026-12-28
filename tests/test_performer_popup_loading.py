@@ -21,6 +21,35 @@ class PerformerLoadingTests(unittest.TestCase):
             ns["_performer_popup_cache_set"]("good", {"is_stub": False})
             self.assertEqual(ns["_performer_popup_cache_get"]("good"), {"is_stub": False})
 
+    def test_tpdb_exact_name_fallback_tries_slug_and_rejects_ambiguity(self):
+        from types import SimpleNamespace
+        names = [{"name": "Rosa Josefin", "id": "site", "slug": "rosa-josefin"}]
+        response = SimpleNamespace(status_code=200, json=lambda: {"data": names})
+        ns = {
+            "database_http": SimpleNamespace(get=lambda *a, **k: response),
+            "_tpdb_headers": dict, "TPDB_PERFORMER_SEARCH": "search",
+            "_tpdb_performer_fetch": lambda key: names[0] if key == "rosa-josefin" else None,
+        }
+        node = next(n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "_tpdb_performer_fetch_by_name")
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "main.py", "exec"), ns)
+        fetch = ns[node.name]
+        self.assertEqual(fetch("Rosa Josefin", exact_only=True), names[0])
+        self.assertIsNone(fetch("Rosa", exact_only=True))
+        names.append({"name": "Rosa Josefin", "id": "other"})
+        self.assertIsNone(fetch("Rosa Josefin", exact_only=True))
+
+    def test_tpdb_cast_prefers_canonical_parent_over_site_id(self):
+        node = next(n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "_tpdb_credit_identity")
+        ns = {}
+        exec(compile(ast.Module(body=[node], type_ignores=[]), "main.py", "exec"), ns)
+        resolve = ns[node.name]
+        parent = {"name": "Rosa Josefin", "id": "f761c4b9-04c8-4af4-96af-dea030b46ab7"}
+        for credit in ({"performer": {"id": "site", "parent": parent}},
+                       {"performer": {"id": "site"}, "parent": parent}):
+            performer, identity = resolve(credit)
+            self.assertEqual(performer["id"], "site")
+            self.assertEqual(identity, parent)
+
     def test_library_tpdb_identity_is_fetched(self):
         endpoint = next(n for n in source.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "api_performer_popup")
         gather = next(n for n in endpoint.body if isinstance(n, ast.AsyncFunctionDef) and n.name == "_gather_tpdb_by_id")
