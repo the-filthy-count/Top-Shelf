@@ -40980,6 +40980,8 @@ async def api_queue_suggestions_accept(payload: dict = Body(...)):
 
     try:
         res = await run_in_threadpool(_accept)
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "error": str(exc)}, status_code=409)
     except Exception:
         _log.exception("Could not accept queue suggestion for %r", filename)
         return JSONResponse(

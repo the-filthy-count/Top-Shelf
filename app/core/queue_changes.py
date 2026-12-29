@@ -159,7 +159,12 @@ def execute(file_id, action, desired, callback):
         if presort:
             desired = {**desired, '_resume_process': {
                 'desired': json.loads(row[3]), 'attempts': row[4], 'available_at': row[5]}}
-        if row and (row[0] == 'running' or (row[0] == 'pending' and action != 'recover' and not presort) or row[1] is not None):
+        # An explicit scene choice supersedes automatic matching that
+        # has not been claimed. A running worker or queued manual action
+        # still owns the file.
+        manual_filing = bool(row and action == 'file_scene' and row[2] == 'process')
+        if row and (row[0] == 'running' or row[1] is not None
+                    or (row[0] == 'pending' and action != 'recover' and not (presort or manual_filing))):
             raise ValueError('This file already has a pending change')
         revision = request(conn,file_id,action,desired)
     from app.core.action_commands import execute_saved

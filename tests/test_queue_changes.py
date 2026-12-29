@@ -29,6 +29,30 @@ class QueueChangesTests(unittest.TestCase):
             with self.assertRaises(ValueError):changes.request(c,fid,'recover',{},expected_revision=0)
             self.assertTrue(changes.claim(c,fid,rev));self.assertFalse(changes.claim(c,fid,rev))
 
+    def test_manual_scene_supersedes_unclaimed_automatic_match(self):
+        from unittest.mock import patch
+        fid = self.asset()
+        db.processing_job_enqueue('test.mp4')
+        with patch.dict(changes._handlers, {'file_scene': lambda file_id, desired: {'status': 'filed'}}):
+            result = changes.execute(fid, 'file_scene', {'scene': {'id': 'selected'}}, lambda: None)
+        self.assertEqual(result['status'], 'filed')
+        with db.get_conn() as conn:
+            history = conn.execute(
+                'SELECT action,state FROM queue_change_history WHERE file_id=? ORDER BY revision', (fid,)
+            ).fetchall()
+        self.assertEqual([tuple(row) for row in history],
+                         [('process', 'superseded'), ('file_scene', 'completed')])
+
+    def test_manual_scene_cannot_replace_claimed_automatic_match(self):
+        from unittest.mock import patch
+        fid = self.asset()
+        with db.get_conn() as conn:
+            revision = changes.request(conn, fid, 'process', {'operation': 'match_and_file'})
+            self.assertTrue(changes.claim(conn, fid, revision))
+        with patch.dict(changes._handlers, {'file_scene': lambda *args: self.fail('Unexpected dispatch')}):
+            with self.assertRaisesRegex(ValueError, 'pending change'):
+                changes.execute(fid, 'file_scene', {'scene': {'id': 'selected'}}, lambda: None)
+
     def test_failed_effect_remains_visible(self):
         fid=self.asset()
         def fail():raise OSError('Offline destination')
