@@ -40978,7 +40978,14 @@ async def api_queue_suggestions_accept(payload: dict = Body(...)):
             db.queue_suggestions_clear(filename)
         return result
 
-    res = await run_in_threadpool(_accept)
+    try:
+        res = await run_in_threadpool(_accept)
+    except Exception:
+        _log.exception("Could not accept queue suggestion for %r", filename)
+        return JSONResponse(
+            {"ok": False, "error": "The server failed while filing this suggestion. Check the application logs."},
+            status_code=500,
+        )
     return {"ok": (res.get("status") == "filed"), **res}
 
 

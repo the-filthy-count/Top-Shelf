@@ -7928,7 +7928,13 @@
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ filename, file_id: failedFile?.file_id || null, source_db, source_id, scene_override: scene_override || null }),
-    }).then(r => r.json()).then(d => {
+    }).then(async response => {
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        return { error: payload?.error || `Server returned HTTP ${response.status} while filing` };
+      }
+      return payload || { error: 'The server returned an invalid filing response' };
+    }).then(d => {
       if (d && (d.ok || d.status === 'filed')) {
         loadQueueStats();
         if (typeof loadQueue === 'function') loadQueue({ preserveView: true });
