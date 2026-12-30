@@ -721,12 +721,18 @@ html[data-theme] body .ts-sidebar__item.is-active::before {
   html[data-theme] body .ts-sidebar__item.is-active::before { inset: 0 -2px 0 -8px; }
 }
 html[data-theme] body :is(.mode-seg-btn.active, .mode-seg-btn.is-active,
-  .home-section-mode-btn.active, .home-section-mode-btn.is-active,
+  .home-section-mode-btn.active, .home-section-mode-btn.is-active, .home-section-mode-btn[aria-pressed="true"],
   .ts-seg button.active, .ts-seg button.is-active, .ts-seg button[aria-pressed="true"],
-  .ts-header-nav-seg .active-nav) {
-  background-image: var(--vhs-stripes) !important;
-  background-size: 100% 3px !important;
-  background-position: left bottom !important;
+  [role="tab"][aria-selected="true"], .ts-header-nav-seg .active-nav) {
+  /* Five adjacent bands share the same bottom-to-top opacity ramp. */
+  background-image:
+    linear-gradient(to top, var(--vhs-yellow), transparent),
+    linear-gradient(to top, var(--vhs-orange), transparent),
+    linear-gradient(to top, var(--vhs-red), transparent),
+    linear-gradient(to top, var(--vhs-crimson), transparent),
+    linear-gradient(to top, var(--vhs-plum), transparent) !important;
+  background-size: 20% 100% !important;
+  background-position: 0% 100%, 25% 100%, 50% 100%, 75% 100%, 100% 100% !important;
   background-repeat: no-repeat !important;
   background-color: color-mix(in srgb, var(--vhs-plum) 24%, var(--control-surface)) !important;
   box-shadow: none !important;
