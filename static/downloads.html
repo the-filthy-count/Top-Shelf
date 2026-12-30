@@ -1385,7 +1385,7 @@
       </div>
     <div id="magpieAdd" hidden>
       <form id="magpieForm" class="magpie-form">
-        <input id="magpieUrl" class="field-input" type="url" aria-label="Download URL" required placeholder="Paste a gallery or video URL">
+        <input id="magpieUrl" class="field-input" type="text" inputmode="url" aria-label="Download URLs, separated by commas" required placeholder="Paste URLs separated by commas">
         <select id="magpieCategory" class="field-input" aria-label="Category" required></select>
         <input id="magpieTag" class="field-input" list="magpieTagOptions" maxlength="256" aria-label="Filename tag" placeholder="Filename tag (optional)">
         <datalist id="magpieTagOptions"></datalist>
@@ -2216,20 +2216,47 @@
   }
   if($('magpieForm')){
     $('magpieForm').addEventListener('submit',event=>{event.preventDefault();mutation($('magpieSubmit'),async()=>{
-      const payload={url:$('magpieUrl').value.trim(),category:$('magpieCategory').value};
+      const urls=[...new Set($('magpieUrl').value.split(',').map(value=>value.trim()).filter(Boolean))];
+      if (!urls.length || urls.some(url => !/^https?:\/\/[^\s]+$/i.test(url))) {
+        throw Error('Enter HTTP or HTTPS URLs separated by commas.');
+      }
+      const options={category:$('magpieCategory').value};
       const password=$('magpiePassword').value;
-      if(password)payload.password=password;
-      const tag=$(payload.category==='vices'?'magpieViceTag':'magpieTag').value.trim();
-      if(payload.category==='vices' && !tag)throw Error('Select a configured vice.');
-      if(tag){payload.custom_fields={tag};payload.filename_position='start';}
+      if(password)options.password=password;
+      const tag=$(options.category==='vices'?'magpieViceTag':'magpieTag').value.trim();
+      if(options.category==='vices' && !tag)throw Error('Select a configured vice.');
+      if(tag){options.custom_fields={tag};options.filename_position='start';}
       const button=$('magpieSubmit'), label=button.innerHTML;
-      button.innerHTML='<span class="loader" role="status" aria-label="Checking download"></span>';
-      let selection;
-      try{selection=await chooseAlbumFiles(payload);}
-      finally{button.innerHTML=label;}
-      if(selection===null)return;
-      await api('downloads','POST',{...payload,...selection});
-      $('magpieUrl').value='';$('magpiePassword').value='';window.loadDownloads?.();
+      const remaining=[];
+      let queued=0, failure='';
+      try {
+        for (let index=0; index<urls.length; index++) {
+          const url=urls[index];
+          const payload={url,...options};
+          button.innerHTML='<span class="loader" role="status" aria-label="Checking download"></span>';
+          if (urls.length>1)message(`Checking download ${index+1} of ${urls.length}…`);
+          try {
+            const selection=await chooseAlbumFiles(payload);
+            if(selection===null){
+              remaining.push(...urls.slice(index));
+              break;
+            }
+            await api('downloads','POST',{...payload,...selection});
+            queued++;
+          }catch(error){
+            remaining.push(url);
+            failure ||= error.message;
+          }
+        }
+      }finally{
+        button.innerHTML=label;
+      }
+      $('magpieUrl').value=remaining.join(', ');
+      if(!remaining.length)$('magpiePassword').value='';
+      if(queued)window.loadDownloads?.();
+      if (failure) message(`${queued} queued. ${remaining.length} remaining. ${failure}`);
+      else if (remaining.length) message(`${queued} queued. ${remaining.length} remaining.`);
+      else message(urls.length>1?`${queued} downloads queued.`:'');
     });});
     $('rows').addEventListener('click',event=>{
       const button=event.target.closest('[data-magpie-job]');if(!button)return;

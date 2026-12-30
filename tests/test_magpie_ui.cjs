@@ -134,3 +134,21 @@ test('single-file preview proceeds without an album selection',async()=>{
  assert.equal(JSON.stringify(await context.chooseAlbumFiles({url:'https://example.com/file'})),'{}');
  assert.equal(created,false);assert.equal(removed,false);
 });
+
+test('comma-separated links share settings and leave only a failed link in the form',async()=>{
+ const s=setup((url,options)=>{
+   if(options.method==='POST' && JSON.parse(options.body).url.endsWith('/fail')){
+     return {ok:false,status:400,json:async()=>({detail:'Rejected link'})};
+   }
+ });
+ await flush();
+ s.el('magpieUrl').value='https://example.com/one, https://example.com/fail,https://example.com/two';
+ s.el('magpieTag').value='Example';
+ s.el('magpieForm').listeners.submit({preventDefault(){}});
+ await flush();
+ const jobs=s.requests.filter(r=>r.options.method==='POST').map(r=>JSON.parse(r.options.body));
+ assert.deepEqual(jobs.map(job=>job.url),['https://example.com/one','https://example.com/fail','https://example.com/two']);
+ assert.ok(jobs.every(job=>job.category==='stars' && job.custom_fields.tag==='Example'));
+ assert.equal(s.el('magpieUrl').value,'https://example.com/fail');
+ assert.match(s.el('magpieMessage').textContent,/2 queued.*1 remaining.*Rejected link/);
+});
