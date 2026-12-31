@@ -58,6 +58,9 @@
             <button type="button" class="pp-name-action" id="studioPopupFavBtn" aria-label="Favourite" title="Favourite">
               <i class="fa-solid fa-heart"></i>
             </button>
+            <button type="button" class="pp-name-action" id="studioPopupScanBtn" aria-label="Scan library for matching scenes" title="Scan library for matching scenes" style="display:none">
+              <i class="fa-solid fa-folder-tree" aria-hidden="true"></i>
+            </button>
             <button type="button" class="pp-name-action" id="studioPopupRefreshBtn" aria-label="Refresh from linked DBs" title="Refresh from linked DBs">
               <i class="fa-solid fa-arrows-rotate"></i>
             </button>
@@ -131,6 +134,9 @@
     if (favBtn) favBtn.addEventListener('click', toggleFavourite);
     const addBtn = div.querySelector('#studioPopupAddBtn');
     if (addBtn) addBtn.addEventListener('click', openStudioAddModal);
+    div.querySelector('#studioPopupScanBtn').addEventListener('click', () => {
+      if (_activeRowId) void reviewStudioImport(_activeRowId, _activeName || 'studio');
+    });
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && !document.querySelector('dialog[open]') && div.classList.contains('open')) closeStudioPopup();
     });
@@ -629,6 +635,7 @@
    * misleading affordance. The bookmark button is shown instead. */
   function syncToolbarMode(row) {
     const isExternal = !row || !row.id;
+    document.getElementById('studioPopupScanBtn').style.display = isExternal ? 'none' : '';
     const addBtn = document.getElementById('studioPopupAddBtn');
     const favBtn = document.getElementById('studioPopupFavBtn');
     const refreshBtn = document.getElementById('studioPopupRefreshBtn');

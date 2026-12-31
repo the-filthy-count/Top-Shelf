@@ -29,7 +29,7 @@
   /** Per-popup script lists. link-modals.js is shared by both. */
   var SCRIPTS = {
     'performer-popup': '/static/performer-popup.js?v=filmography-location',
-    'studio-popup':    '/static/studio-popup.js?v=studio-import',
+    'studio-popup':    '/static/studio-popup.js?v=studio-rescan',
     'link-modals':     '/static/link-modals.js?v=20261214-profile-search',
     'poster-roles':    '/static/poster-role-picker.js?v=20261207-crop-apply',
   };
