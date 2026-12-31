@@ -1082,6 +1082,7 @@
           </div>
           <input type="text" class="pp-add-custom" id="studioAddCustom"
                  placeholder="Custom path…" style="display:none">
+          <label><input type="checkbox" id="studioAddScan"> Scan library for matching scenes</label>
           <div class="pp-add-msg" id="studioAddMsg"></div>
         </div>
         <div class="pp-add-footer">
@@ -1120,6 +1121,7 @@
     div._submitCtx = { source, id: sid, name };
     const nameEl = div.querySelector('#studioAddName');
     if (nameEl) nameEl.value = name;
+    div.querySelector('#studioAddScan').checked = false;
     const msg = div.querySelector('#studioAddMsg');
     msg.textContent = '';
     msg.className = 'pp-add-msg';
@@ -1176,6 +1178,7 @@
       msg.className = 'pp-add-msg pp-add-msg--err';
       return;
     }
+    const scanLibrary = div.querySelector('#studioAddScan').checked;
     const submitBtn = div.querySelector('#studioAddSubmit');
     submitBtn.disabled = true;
     submitBtn.innerHTML = '<span class="loader loader--btn" role="status" aria-label="Loading"></span> Adding…';
@@ -1227,6 +1230,7 @@
       // Re-open by row id once indexed so the popup flips into in-library mode.
       if (d.row_id) {
         openStudioPopup({ libraryRowId: d.row_id, name: d.name || folderName });
+        if (scanLibrary) void reviewStudioImport(d.row_id, d.name || folderName);
       } else {
         closeStudioPopup();
         toast('Studio added.');
@@ -1237,6 +1241,108 @@
       submitBtn.disabled = false;
       submitBtn.innerHTML = '<i class="fa-solid fa-plus"></i> Add';
     }
+  }
+
+  async function reviewStudioImport(rowId, name) {
+    const endpoint = '/api/library/entity/studio-import';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'pp-add-shell';
+    dialog.style.width = 'min(760px, 92vw)';
+    dialog.innerHTML = `
+      <div class="pp-add-header"><h2 class="pp-add-title">Move scenes to ${ESC(name)}</h2></div>
+      <div class="pp-add-body">
+        <div role="status">Scanning library folders…</div>
+        <label hidden><input type="checkbox" data-all> Select all matches</label>
+        <div data-files style="max-height:48vh;overflow:auto;overflow-wrap:anywhere"></div>
+      </div>
+      <div class="pp-add-footer">
+        <button type="button" class="pp-add-btn pp-add-btn--cancel" data-close>Close</button>
+        <button type="button" class="pp-add-btn pp-add-btn--primary" data-move disabled>Move selected</button>
+      </div>`;
+    const status = dialog.querySelector('[role="status"]');
+    const list = dialog.querySelector('[data-files]');
+    const selectAll = dialog.querySelector('[data-all]');
+    const move = dialog.querySelector('[data-move]');
+    const close = dialog.querySelector('[data-close]');
+    const controller = new AbortController();
+    let moving = false;
+    dialog.addEventListener('close', () => { controller.abort(); dialog.remove(); });
+    dialog.addEventListener('cancel', event => { if (moving) event.preventDefault(); });
+    close.onclick = () => dialog.close();
+    document.body.appendChild(dialog);
+    dialog.showModal();
+
+    async function request(url, body) {
+      const response = await fetch(url, {
+        credentials: 'same-origin', signal: controller.signal, cache: 'no-store',
+        ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || `Request failed (HTTP ${response.status})`);
+      return data;
+    }
+
+    const inputs = () => [...list.querySelectorAll('input')];
+    function update() {
+      const options = inputs();
+      const selected = options.filter(input => input.checked).length;
+      selectAll.checked = options.length > 0 && selected === options.length;
+      selectAll.indeterminate = selected > 0 && selected < options.length;
+      selectAll.parentElement.hidden = !options.length;
+      move.disabled = moving || !selected;
+      move.textContent = selected ? `Move selected (${selected})` : 'Move selected';
+    }
+    selectAll.onchange = () => { inputs().forEach(input => { input.checked = selectAll.checked; }); update(); };
+    list.addEventListener('change', update);
+    try {
+      const result = await request(endpoint + '?row_id=' + encodeURIComponent(rowId));
+      const files = result.files || [];
+      const skipped = result.skipped_folders?.length || 0;
+      status.textContent = files.length ? `${files.length} matching scenes found. Select the files to move.` : 'No matching scenes found.';
+      if (skipped) status.textContent += ` ${skipped} folder(s) could not be scanned.`;
+      list.innerHTML = files.map(file => `<label style="display:block;padding:6px 0"><input type="checkbox" value="${ATTR(file.path)}"> ${ESC(file.path)}</label>`).join('');
+      update();
+    } catch (error) {
+      if (!controller.signal.aborted) status.textContent = error.message;
+      return;
+    }
+    move.onclick = async () => {
+      const selected = inputs().filter(input => input.checked);
+      if (!selected.length || moving) return;
+      moving = true;
+      close.disabled = selectAll.disabled = true;
+      inputs().forEach(input => { input.disabled = true; });
+      update();
+      let moved = 0;
+      const failures = [];
+      try {
+        for (let offset = 0; offset < selected.length; offset += 20) {
+          status.textContent = `Moving scenes… ${moved} moved`;
+          const chunk = selected.slice(offset, offset + 20);
+          const result = await request(endpoint, { row_id: rowId, paths: chunk.map(input => input.value) });
+          const completed = new Set((result.moved || []).map(row => row.path));
+          moved += completed.size;
+          chunk.filter(input => completed.has(input.value)).forEach(input => input.parentElement.remove());
+          failures.push(...(result.failed || []));
+        }
+      } catch (error) {
+        failures.push({error: error.message});
+      } finally {
+        moving = false;
+        close.disabled = selectAll.disabled = false;
+        inputs().forEach(input => { input.disabled = false; });
+        status.replaceChildren(document.createTextNode(`${moved} moved.`));
+        for (const failure of failures) {
+          const line = document.createElement('div');
+          line.textContent = [failure.path, failure.error].filter(Boolean).join(' · ');
+          status.appendChild(line);
+        }
+        update();
+        if (moved && Number(_activeRowId) === Number(rowId)) {
+          void openStudioPopup({ libraryRowId: rowId, name });
+        }
+      }
+    };
   }
 
   function mountStudioMenu(row) {

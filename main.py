@@ -33410,6 +33410,59 @@ async def api_library_entity_delete_from_disk(payload: dict = Body(...)):
     return {"ok": True, "recoverable": False}
 
 
+def _studio_import_context(row_id: int):
+    from app.core.studio_import import studio_names
+    row = db.favourite_get(row_id)
+    if not row or row.get("kind") != "studio" or not row.get("path"):
+        raise ValueError("Studio library folder not found")
+    configured = _health_library_roots()
+    roots = list(dict.fromkeys(Path(root["path"]).expanduser().resolve() for root in configured))
+    destination = Path(row["path"]).expanduser().resolve()
+    if not destination.is_dir() or not any(root in destination.parents for root in roots):
+        raise ValueError("The studio folder must be available under a configured library root")
+    return roots, destination, _health_resolve_library_root_for_path(destination, configured), studio_names(row)
+
+
+@app.get("/api/library/entity/studio-import")
+def api_library_studio_import_scan(row_id: int):
+    from app.core.studio_import import scan
+    try:
+        roots, destination, _, names = _studio_import_context(row_id)
+    except (ValueError, OSError) as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
+    return scan(db, roots, destination, names, VIDEO_EXTENSIONS)
+
+
+@app.post("/api/library/entity/studio-import")
+def api_library_studio_import_move(payload: dict = Body(...)):
+    from app.core.studio_import import move_episode
+    paths = payload.get("paths")
+    if not isinstance(paths, list) or not 1 <= len(paths) <= 50 or any(
+        not isinstance(path, str) or not path or len(path) > 4096 for path in paths
+    ):
+        return JSONResponse({"error": "Select 1 to 50 files to move"}, status_code=400)
+    if not _pipeline_lock.acquire(blocking=False):
+        return JSONResponse({"error": "Filing is active. Try the studio move again shortly."}, status_code=409)
+    try:
+        try:
+            roots, destination, library_root, names = _studio_import_context(int(payload.get("row_id") or 0))
+        except (ValueError, TypeError, OSError) as exc:
+            return JSONResponse({"error": str(exc)}, status_code=400)
+        moved, failed = [], []
+        for path in dict.fromkeys(paths):
+            try:
+                target = move_episode(db, path, roots, destination, library_root, names, VIDEO_EXTENSIONS)
+                moved.append({"path": path, "destination": target})
+            except Exception as exc:
+                _log.warning("Studio import could not move %r: %s", path, exc)
+                failed.append({"path": path, "error": str(exc)})
+        if moved:
+            _favourites_warm.invalidate()
+        return {"moved": moved, "failed": failed}
+    finally:
+        _pipeline_lock.release()
+
+
 @app.get("/api/library/performer-move-targets")
 async def api_library_performer_move_targets(row_id: int):
     """Other configured performer directory roots for Change directory."""
