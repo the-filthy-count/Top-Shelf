@@ -1037,6 +1037,19 @@
                 </div>
               </div>
               <div class="settings-section">
+                <div class="settings-section-title">Studio Scene Scan</div>
+                <div class="field-row">
+                  <label class="field-label" for="settingsStudioImport">Destination studio</label>
+                  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+                    <select class="field-input" id="settingsStudioImport" style="max-width:100%" disabled>
+                      <option value="">Choose a studio</option>
+                    </select>
+                    <button type="button" class="btn-secondary" id="settingsStudioImportScan" disabled>Scan library</button>
+                  </div>
+                  <span id="settingsStudioImportStatus" role="status"></span>
+                </div>
+              </div>
+              <div class="settings-section">
                 <div class="settings-section-title">Studio Logos</div>
                 <div class="field-row">
                   <label class="field-label">
@@ -1202,7 +1215,7 @@
 </div><!-- end .app.settings-page-app -->
 <div id="settingsSavedToast" class="settings-saved-toast" role="status" aria-live="polite"></div>
 <script src="/static/ts-help.js?v=20260529"></script>
-<script src="/static/settings-page.js?v=20261201-filing-modes"></script>
+<script src="/static/settings-page.js?v=studio-import-picker"></script>
 <script defer src="/static/activity-banner.js?v=batch-progress-tooltip"></script>
 <script defer src="/static/app-shell.js?v=20261213-clean-headers"></script>
 <script>

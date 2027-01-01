@@ -2076,6 +2076,54 @@
     return label ? String(label.textContent || '').trim() : '';
   }
 
+  let studioImportPickerLoading = false;
+  async function loadStudioImportPicker() {
+    const picker = document.getElementById('settingsStudioImport');
+    const scan = document.getElementById('settingsStudioImportScan');
+    const status = document.getElementById('settingsStudioImportStatus');
+    if (!picker || !scan || !status || studioImportPickerLoading) return;
+    studioImportPickerLoading = true;
+    picker.disabled = scan.disabled = true;
+    status.textContent = 'Loading studios…';
+    const previous = picker.value;
+    const sync = () => { scan.disabled = picker.disabled || !picker.value; };
+    picker.onchange = sync;
+    scan.onclick = async () => {
+      const option = picker.selectedOptions[0];
+      if (!option?.value) return;
+      scan.disabled = true;
+      try {
+        await import('/static/studio-popup.js?v=studio-import-picker');
+        const review = window.reviewStudioImport;
+        await review(Number(option.value), option.textContent);
+      } catch (error) {
+        status.textContent = error.message || 'Could not open the scan.';
+      } finally {
+        sync();
+      }
+    };
+
+    try {
+      const response = await fetch('/api/favourites?kind=studio', {credentials: 'same-origin', cache: 'no-store'});
+      if (!response.ok) throw new Error('Could not load library studios.');
+      const data = await response.json();
+      const studios = (data.studios || []).filter(row => row.id && row.path && !Number(row.path_missing))
+        .map(row => ({id: String(row.id), name: row.display_name || row.folder_name}))
+        .filter(row => row.name)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      picker.replaceChildren(new Option('Choose a studio', ''),
+        ...studios.map(row => new Option(row.name, row.id)));
+      if (studios.some(row => row.id === previous)) picker.value = previous;
+      picker.disabled = !studios.length;
+      status.textContent = studios.length ? '' : 'No studios with a library folder.';
+    } catch (error) {
+      status.textContent = error.message || 'Could not load library studios.';
+    } finally {
+      studioImportPickerLoading = false;
+      sync();
+    }
+  }
+
   function selectSettingsCategory(catId) {
     const modal = document.getElementById('settingsRoot');
     if (!modal) return;
@@ -2096,6 +2144,7 @@
     });
     const scrollEl = document.getElementById('settingsPanelScroll');
     if (scrollEl) scrollEl.scrollTop = 0;
+    if (catId === 'health') void loadStudioImportPicker();
   }
   window.selectSettingsCategory = selectSettingsCategory;
 

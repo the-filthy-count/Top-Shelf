@@ -1352,6 +1352,8 @@
     };
   }
 
+  window.reviewStudioImport = reviewStudioImport;
+
   function mountStudioMenu(row) {
     const slot = document.getElementById('studioPopupMenuSlot');
     if (!slot || !row || !row.id) return;
